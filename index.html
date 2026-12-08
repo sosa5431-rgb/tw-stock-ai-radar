@@ -2562,5 +2562,61 @@ function runBigDataRiskAnalysis() {
   });
 })();
 </script>
+<script>
+(function initBigDataNavGuard() {
+  function mountBigDataNavButton() {
+    try {
+      if (document.getElementById("navBigDataBtn")) return;
+      const navContainer =
+        document.querySelector("aside nav") ||
+        document.querySelector("aside .nav") ||
+        document.querySelector("aside") ||
+        document.querySelector("nav");
+      if (!navContainer) return;
+
+      const btn = document.createElement("button");
+      btn.id = "navBigDataBtn";
+      btn.type = "button";
+      btn.className = "nav-btn";
+      btn.style.cssText =
+        "width:100%; display:flex; justify-content:space-between; align-items:center; " +
+        "padding:10px 14px; margin-top:8px; border-radius:10px; " +
+        "border:1px solid rgba(129,140,248,0.55); background:rgba(99,102,241,0.18); " +
+        "color:#e2e8f0; cursor:pointer; font-size:14px; font-weight:600;";
+      btn.innerHTML = '<span>大數據整合風險評估</span><small style="opacity:0.85;">AI研判</small>';
+      btn.addEventListener("click", function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (window.state && window.state.code) {
+          window.__activeBigDataCode = String(window.state.code).trim().toUpperCase();
+        }
+        if (typeof window.openBigDataTab === "function") {
+          window.openBigDataTab();
+        } else {
+          const sec = document.getElementById("view-bigdata");
+          if (sec) {
+            sec.style.display = "block";
+            sec.scrollIntoView({ behavior: "smooth" });
+          }
+          if (typeof window.runBigDataRiskAnalysis === "function") {
+            window.runBigDataRiskAnalysis();
+          }
+        }
+      });
+
+      const lastItem = navContainer.querySelector("button:last-of-type, a:last-of-type, .nav-item:last-of-type");
+      if (lastItem && lastItem.parentNode) {
+        lastItem.parentNode.appendChild(btn);
+      } else {
+        navContainer.appendChild(btn);
+      }
+    } catch (_) {}
+  }
+
+  document.addEventListener("DOMContentLoaded", mountBigDataNavButton);
+  window.addEventListener("load", mountBigDataNavButton);
+  setInterval(mountBigDataNavButton, 1200);
+})();
+</script>
 </body>
 </html>
