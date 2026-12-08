@@ -489,6 +489,7 @@ async function syncWatchlistBatch(force) {
     state.sourceLabel = fallbackCount > 0
       ? "已同步公開資料 (" + fallbackCount + "/" + state.watchlist.length + " 檔已同步)"
       : "尚未連線後端服務（請確認 server.py 已啟動）";
+  }
   saveState();
   renderAll();
 }
