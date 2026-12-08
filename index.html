@@ -103,6 +103,7 @@
   .q-item strong { font-size: 16px; }
   .up { color: var(--up); }
   .down { color: var(--down); }
+  .warn { color: var(--warn); }
   .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
   .card {
     background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
@@ -114,7 +115,15 @@
   th, td { border-bottom: 1px solid var(--border); padding: 7px 8px; text-align: left; }
   th { color: var(--muted); }
   .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: var(--panel-2); border: 1px solid var(--border); }
+  .pill.bull { border-color: var(--up); color: var(--up); }
+  .pill.bear { border-color: var(--down); color: var(--down); }
+  .pill.neu { border-color: var(--warn); color: var(--warn); }
   .kpi-row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .bar-meter { height: 10px; background: var(--panel-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+  .bar-fill { height: 100%; background: var(--accent); }
+  .draw-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .news-item { border: 1px solid var(--border); background: var(--panel-2); border-radius: 8px; padding: 10px; cursor: pointer; }
+  .news-item:hover { border-color: var(--accent); }
   .foot-note { font-size: 11px; color: var(--muted); text-align: center; padding: 8px 0 18px; }
 </style>
 </head>
@@ -148,12 +157,16 @@
     </div>
 
     <div class="workflow-bar">
-      <span style="font-size:12px;color:var(--muted);">盤後工作流快捷：</span>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <span style="font-size:12px;color:var(--muted);">盤後工作流快捷：</span>
         <button class="btn sm sec" id="wfScanBtn">1. 掃描自選股</button>
         <button class="btn sm sec" id="wfKlineBtn">2. K線支撐壓力畫線</button>
         <button class="btn sm sec" id="wfBacktestBtn">3. 跑策略回測</button>
         <button class="btn sm" id="wfExportBtn">4. 匯出完整報告</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span class="pill" id="dataSourceBadge">資料源：離線模擬引擎</span>
+        <button class="btn sm sec" id="syncPublicBtn">抓取公開資料</button>
       </div>
     </div>
 
@@ -161,19 +174,19 @@
     <div id="viewContainer"></div>
 
     <div class="foot-note">
-      本系統內建免 API Key 離線量化模擬引擎，僅供技術分析與工作流程研究參考，不構成投資建議；交易請依實際成交與官方資訊為準。
+      本系統支援免金鑰公開資料（TWSE / Yahoo Finance）抓取與離線量化模擬自動備援，僅供研究參考，不構成投資建議。
     </div>
   </main>
 
 <script>
-const STORAGE_KEY = "tw_stock_ai_radar_state_v2";
+const STORAGE_KEY = "tw_stock_ai_radar_state_v5";
 const STOCKS = {
-  "2330": { name: "台積電", sector: "半導體業", base: 2280, chg: 100, pct: "+4.59%", vol: "67,300", open: 2225, high: 2295, low: 2205, score: 62, signal: "高檔法人買超" },
-  "2317": { name: "鴻海", sector: "電腦及週邊", base: 218.5, chg: 4.5, pct: "+2.10%", vol: "84,120", open: 214.0, high: 220.0, low: 213.5, score: 68, signal: "外資回補偏多" },
-  "2454": { name: "聯發科", sector: "IC設計", base: 1465, chg: -15, pct: "-1.01%", vol: "18,450", open: 1480, high: 1485, low: 1455, score: 54, signal: "高檔震盪整理" },
-  "2382": { name: "廣達", sector: "AI伺服器", base: 312.0, chg: 8.5, pct: "+2.80%", vol: "52,900", open: 304.0, high: 314.5, low: 303.0, score: 71, signal: "量增突破短壓" },
-  "2603": { name: "長榮", sector: "航運業", base: 224.0, chg: -3.0, pct: "-1.32%", vol: "41,200", open: 227.0, high: 228.5, low: 222.5, score: 49, signal: "區間量縮觀望" },
-  "2881": { name: "富邦金", sector: "金融保險", base: 92.4, chg: 1.2, pct: "+1.32%", vol: "36,800", open: 91.3, high: 92.8, low: 91.0, score: 64, signal: "投信穩定承接" }
+  "2330": { name: "台積電", sector: "半導體業", base: 2280, chg: 100, pct: "+4.59%", vol: "67,300", open: 2225, high: 2295, low: 2205, score: 62, signal: "高檔法人買超", pe: 23.2, pb: 8.45, yield: 0.96, eps: 98.27, gross: 66.4, opm: 58.7, npm: 51.1, roe: 36.4, marginUse: 14.2, shortRatio: 6.8, foreignPct: 67.56 },
+  "2317": { name: "鴻海", sector: "電腦及週邊", base: 218.5, chg: 4.5, pct: "+2.10%", vol: "84,120", open: 214.0, high: 220.0, low: 213.5, score: 68, signal: "外資回補偏多", pe: 16.4, pb: 1.85, yield: 2.55, eps: 13.32, gross: 6.5, opm: 3.1, npm: 2.4, roe: 11.8, marginUse: 21.5, shortRatio: 9.2, foreignPct: 42.10 },
+  "2454": { name: "聯發科", sector: "IC設計", base: 1465, chg: -15, pct: "-1.01%", vol: "18,450", open: 1480, high: 1485, low: 1455, score: 54, signal: "高檔震盪整理", pe: 21.8, pb: 5.90, yield: 3.68, eps: 67.20, gross: 48.2, opm: 20.5, npm: 19.1, roe: 26.5, marginUse: 18.7, shortRatio: 11.4, foreignPct: 58.30 },
+  "2382": { name: "廣達", sector: "AI伺服器", base: 312.0, chg: 8.5, pct: "+2.80%", vol: "52,900", open: 304.0, high: 314.5, low: 303.0, score: 71, signal: "量增突破短壓", pe: 19.5, pb: 5.40, yield: 2.88, eps: 16.00, gross: 8.4, opm: 4.6, npm: 3.8, roe: 27.9, marginUse: 24.6, shortRatio: 14.8, foreignPct: 28.90 },
+  "2603": { name: "長榮", sector: "航運業", base: 224.0, chg: -3.0, pct: "-1.32%", vol: "41,200", open: 227.0, high: 228.5, low: 222.5, score: 49, signal: "區間量縮觀望", pe: 8.9, pb: 0.98, yield: 7.80, eps: 25.16, gross: 24.5, opm: 19.2, npm: 18.0, roe: 14.2, marginUse: 31.2, shortRatio: 18.5, foreignPct: 22.40 },
+  "2881": { name: "富邦金", sector: "金融保險", base: 92.4, chg: 1.2, pct: "+1.32%", vol: "36,800", open: 91.3, high: 92.8, low: 91.0, score: 64, signal: "投信穩定承接", pe: 10.6, pb: 1.38, yield: 3.45, eps: 8.72, gross: 42.0, opm: 28.4, npm: 24.1, roe: 13.6, marginUse: 9.8, shortRatio: 3.1, foreignPct: 26.75 }
 };
 
 const TABS = [
@@ -212,13 +225,22 @@ let state = Object.assign({
   tab: "overview",
   themeIdx: 0,
   watchlist: ["2330", "2317", "2454", "2382"],
+  scanFilter: "all",
+  sortByScoreDesc: true,
   kRange: 80,
   drawingsByCode: {},
   drawMode: "hline",
   pendingPt: null,
   stopLossPct: 5,
   takeProfitPct: 12,
-  holdDays: 10
+  holdDays: 10,
+  newsFilter: "all",
+  newsQuery: "",
+  expandedNewsIdx: 0,
+  positionsByCode: {},
+  alertRulesByCode: {},
+  liveOverrideByCode: {},
+  sourceLabel: "離線模擬引擎"
 }, saved || {});
 
 function saveState() {
@@ -228,36 +250,152 @@ function saveState() {
       tab: state.tab,
       themeIdx: state.themeIdx,
       watchlist: state.watchlist,
+      scanFilter: state.scanFilter,
+      sortByScoreDesc: state.sortByScoreDesc,
       kRange: state.kRange,
       drawingsByCode: state.drawingsByCode,
       stopLossPct: state.stopLossPct,
       takeProfitPct: state.takeProfitPct,
-      holdDays: state.holdDays
+      holdDays: state.holdDays,
+      positionsByCode: state.positionsByCode,
+      alertRulesByCode: state.alertRulesByCode,
+      liveOverrideByCode: state.liveOverrideByCode
     }));
   } catch (_) {}
 }
 
 function getStock(code) {
   const clean = (code || "2330").trim().toUpperCase();
-  if (STOCKS[clean]) return { code: clean, ...STOCKS[clean] };
-  let hash = 0;
-  for (let i = 0; i < clean.length; i++) hash = (hash * 31 + clean.charCodeAt(i)) % 997;
-  const base = Number((60 + (hash % 850)).toFixed(1));
-  const chg = Number((((hash % 11) - 4) * 1.5).toFixed(1));
-  return {
-    code: clean,
-    name: `自訂標的 ${clean}`,
-    sector: "綜合族群",
-    base,
-    chg,
-    pct: `${chg >= 0 ? "+" : ""}${((chg / base) * 100).toFixed(2)}%`,
-    vol: `${12000 + (hash % 45000)}`,
-    open: Number((base - chg * 0.6).toFixed(1)),
-    high: Number((base + Math.abs(chg) * 1.4 + 2).toFixed(1)),
-    low: Number((base - Math.abs(chg) * 1.4 - 2).toFixed(1)),
-    score: 45 + (hash % 40),
-    signal: chg >= 0 ? "短線偏多觀察" : "震盪整理留意支撐"
-  };
+  let baseObj;
+  if (STOCKS[clean]) {
+    baseObj = { code: clean, ...STOCKS[clean] };
+  } else {
+    let hash = 0;
+    for (let i = 0; i < clean.length; i++) hash = (hash * 31 + clean.charCodeAt(i)) % 997;
+    const base = Number((60 + (hash % 850)).toFixed(1));
+    const chg = Number((((hash % 11) - 4) * 1.5).toFixed(1));
+    baseObj = {
+      code: clean,
+      name: `自訂標的 ${clean}`,
+      sector: "綜合族群",
+      base,
+      chg,
+      pct: `${chg >= 0 ? "+" : ""}${((chg / base) * 100).toFixed(2)}%`,
+      vol: `${12000 + (hash % 45000)}`,
+      open: Number((base - chg * 0.6).toFixed(1)),
+      high: Number((base + Math.abs(chg) * 1.4 + 2).toFixed(1)),
+      low: Number((base - Math.abs(chg) * 1.4 - 2).toFixed(1)),
+      score: 45 + (hash % 40),
+      signal: chg >= 0 ? "短線偏多觀察" : "震盪整理留意支撐",
+      pe: Number((12 + (hash % 18) * 0.8).toFixed(1)),
+      pb: Number((1.2 + (hash % 25) * 0.25).toFixed(2)),
+      yield: Number((1.8 + (hash % 40) * 0.12).toFixed(2)),
+      eps: Number((base / 16).toFixed(2)),
+      gross: 28.5, opm: 16.2, npm: 13.4, roe: 18.2,
+      marginUse: Number((12 + (hash % 26)).toFixed(1)),
+      shortRatio: Number((4 + (hash % 16)).toFixed(1)),
+      foreignPct: Number((22 + (hash % 45)).toFixed(2))
+    };
+  }
+  const ov = state.liveOverrideByCode[clean];
+  return ov ? Object.assign(baseObj, ov) : baseObj;
+}
+
+async function fetchWithTimeout(url, ms = 4500) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function syncPublicMarketData(code) {
+  const clean = (code || state.code).trim().toUpperCase();
+  const badge = document.getElementById("dataSourceBadge");
+  if (badge) badge.textContent = "資料源：抓取公開資料中...";
+
+  // 1. 嘗試 Yahoo Finance 公開圖表端點（免金鑰）
+  try {
+    const yData = await fetchWithTimeout(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(clean)}.TW?range=3mo&interval=1d`);
+    const result = yData?.chart?.result?.[0];
+    const q = result?.indicators?.quote?.[0];
+    if (result && q && Array.isArray(q.close) && q.close.length > 0) {
+      const series = [];
+      for (let i = 0; i < q.close.length; i++) {
+        const c = q.close[i], o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], v = q.volume?.[i];
+        if (c != null && o != null && h != null && l != null) {
+          series.push({
+            idx: series.length,
+            open: Number(o.toFixed(2)),
+            high: Number(h.toFixed(2)),
+            low: Number(l.toFixed(2)),
+            close: Number(c.toFixed(2)),
+            vol: Math.round((v || 0) / 1000)
+          });
+        }
+      }
+      if (series.length > 0) {
+        const last = series[series.length - 1];
+        const prev = series.length > 1 ? series[series.length - 2] : last;
+        const chg = Number((last.close - prev.close).toFixed(2));
+        const pctVal = prev.close ? ((chg / prev.close) * 100).toFixed(2) : "0.00";
+        state.liveOverrideByCode[clean] = {
+          base: last.close,
+          open: last.open,
+          high: last.high,
+          low: last.low,
+          chg,
+          pct: `${chg >= 0 ? "+" : ""}${pctVal}%`,
+          vol: last.vol.toLocaleString(),
+          customSeries: series
+        };
+        state.sourceLabel = "Yahoo Finance 公開日K";
+        saveState();
+        renderAll();
+        return;
+      }
+    }
+  } catch (_) {}
+
+  // 2. 嘗試 TWSE 證交所盤後公開資料（免金鑰）
+  try {
+    const twseList = await fetchWithTimeout("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL");
+    const row = Array.isArray(twseList) ? twseList.find(r => String(r.Code || "").trim() === clean) : null;
+    if (row) {
+      const close = Number(String(row.ClosingPrice || "0").replace(/,/g, ""));
+      const open = Number(String(row.OpeningPrice || close).replace(/,/g, ""));
+      const high = Number(String(row.HighestPrice || close).replace(/,/g, ""));
+      const low = Number(String(row.LowestPrice || close).replace(/,/g, ""));
+      const chg = Number(String(row.Change || "0").replace(/,/g, ""));
+      const lots = Math.round(Number(String(row.TradeVolume || "0").replace(/,/g, "")) / 1000);
+      if (close > 0) {
+        const prevClose = close - chg;
+        const pctVal = prevClose > 0 ? ((chg / prevClose) * 100).toFixed(2) : "0.00";
+        state.liveOverrideByCode[clean] = {
+          name: row.Name || clean,
+          base: close,
+          open,
+          high,
+          low,
+          chg,
+          pct: `${chg >= 0 ? "+" : ""}${pctVal}%`,
+          vol: lots.toLocaleString()
+        };
+        state.sourceLabel = "TWSE 證交所盤後公開資料";
+        saveState();
+        renderAll();
+        return;
+      }
+    }
+  } catch (_) {}
+
+  // 3. 自動退回離線量化模擬引擎
+  state.sourceLabel = "離線模擬引擎（公開端點逾時或受限）";
+  renderAll();
 }
 
 function getLevels(st) {
@@ -272,7 +410,35 @@ function getDrawings(code) {
   return state.drawingsByCode[code];
 }
 
+function getPosition(st) {
+  if (!state.positionsByCode[st.code]) {
+    const lv = getLevels(st);
+    state.positionsByCode[st.code] = {
+      cost: Number((st.base * 0.97).toFixed(1)),
+      lots: 2,
+      stopPrice: lv.sup,
+      targetPrice: lv.res
+    };
+  }
+  return state.positionsByCode[st.code];
+}
+
+function getAlertRules(st) {
+  if (!state.alertRulesByCode[st.code]) {
+    const lv = getLevels(st);
+    state.alertRulesByCode[st.code] = [
+      { type: "跌破支撐警示", cond: `收盤 < ${lv.sup}`, active: true },
+      { type: "突破壓力提醒", cond: `收盤 > ${lv.res}`, active: true },
+      { type: "外資連賣異常", cond: "近3日合計賣超 > 5,000 張", active: true }
+    ];
+  }
+  return state.alertRulesByCode[st.code];
+}
+
 function genSeries(st, n = 90) {
+  if (Array.isArray(st.customSeries) && st.customSeries.length >= 10) {
+    return st.customSeries.slice(-n);
+  }
   const arr = [];
   let p = st.base * 0.86;
   let seed = st.code.split("").reduce((a, c) => a + c.charCodeAt(0), 17);
@@ -297,6 +463,15 @@ function calcBacktest(st) {
   return { winRate, expRet, maxDd };
 }
 
+function getNewsItems(st) {
+  return [
+    { sentiment: "bull", tag: "利多", score: "+0.82", time: "14:25", source: "經濟日報", title: `${st.code} ${st.name} 法說釋出高階產能滿載訊號，法人上修全年 EPS 預估`, summary: `AI 研判：產能利用率維持高檔且毛利率優於市場共識，短線有助支撐股價挑戰前高壓力區。` },
+    { sentiment: "neu", tag: "中性", score: "+0.05", time: "13:10", source: "證交所公告", title: `《證交所》今日單一證券鉅額成交統計：${st.name} 列入機構換倉名單`, summary: `AI 研判：屬於被動型基金與機構季底例行調倉，對中長期基本面結構無顯著多空改變。` },
+    { sentiment: "bear", tag: "利空", score: "-0.64", time: "11:42", source: "工商時報", title: `短線漲幅擴大引發高檔獲利了結，${st.name} 融資餘額連三日增加`, summary: `AI 研判：籌碼面出現散戶融資追價跡象，若量能無法持續放大，須留意回測 20 日均線支撐。` },
+    { sentiment: "bull", tag: "利多", score: "+0.58", time: "09:35", source: "財訊快報", title: `${st.sector} 供應鏈訂單能見度延伸至下季，${st.name} 營收年增動能延續`, summary: `AI 研判：族群具備基本面保護，回檔量縮不破支撐時有利中線波段布局。` }
+  ];
+}
+
 function renderNav() {
   const ul = document.getElementById("navList");
   ul.innerHTML = TABS.map(t => `
@@ -315,6 +490,9 @@ function renderNav() {
 function renderTopAndQuote(st) {
   document.getElementById("activeCode").textContent = st.code;
   document.getElementById("activeName").textContent = st.name;
+  const badge = document.getElementById("dataSourceBadge");
+  if (badge) badge.textContent = `資料源：${state.sourceLabel}`;
+
   const chips = document.getElementById("quickChips");
   chips.innerHTML = state.watchlist.map(c => {
     const info = getStock(c);
@@ -327,7 +505,7 @@ function renderTopAndQuote(st) {
   const upCls = st.chg >= 0 ? "up" : "down";
   const sign = st.chg >= 0 ? "+" : "";
   document.getElementById("quoteStrip").innerHTML = `
-    <div class="q-item"><small>今日收盤價</small><strong class="${upCls}">${st.base.toFixed(2)}</strong></div>
+    <div class="q-item"><small>今日收盤價</small><strong class="${upCls}">${Number(st.base).toFixed(2)}</strong></div>
     <div class="q-item"><small>今日漲跌</small><strong class="${upCls}">${sign}${st.chg}</strong></div>
     <div class="q-item"><small>今日漲幅</small><strong class="${upCls}">${st.pct}</strong></div>
     <div class="q-item"><small>成交量 (張)</small><strong>${st.vol}</strong></div>
@@ -336,69 +514,53 @@ function renderTopAndQuote(st) {
   `;
 }
 
-function drawKlineCanvas(canvas, series, extra = {}) {
+function setupCanvas(canvas, defaultH = 220) {
   const ctx = canvas.getContext("2d");
   const dpr = window.devicePixelRatio || 1;
   const rect = canvas.getBoundingClientRect();
-  const w = Math.max(300, rect.width || 600);
-  const h = Math.max(180, rect.height || 220);
-  canvas.width = w * dpr;
-  canvas.height = h * dpr;
-  ctx.scale(dpr, dpr);
-  ctx.clearRect(0, 0, w, h);
+  const w = Math.max(280, rect.width || 560);
+  const h = Math.max(150, rect.height || defaultH);
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
 
+function drawKlineCanvas(canvas, series, extra = {}) {
+  const { ctx, w, h } = setupCanvas(canvas, 220);
   const slice = series.slice(-Math.min(series.length, extra.range || 80));
   const rawMax = Math.max(...slice.map(d => d.high), extra.res || 0);
   const rawMin = Math.min(...slice.map(d => d.low), extra.sup || Infinity);
   const span = Math.max(0.01, rawMax - rawMin);
   const padL = 12, padR = 58, padT = 16, padB = 26;
-  const plotW = w - padL - padR;
-  const plotH = h - padT - padB;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
   const toY = p => padT + (1 - (p - rawMin) / span) * plotH;
   const toX = i => padL + ((i + 0.5) / slice.length) * plotW;
 
-  ctx.strokeStyle = "rgba(148,163,184,0.16)";
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(148,163,184,0.16)"; ctx.lineWidth = 1;
   for (let g = 0; g <= 4; g++) {
     const y = padT + (g / 4) * plotH;
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
-    const val = (rawMax - (g / 4) * span).toFixed(1);
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "10px sans-serif";
-    ctx.fillText(val, w - padR + 6, y + 3);
+    ctx.fillStyle = "#94a3b8"; ctx.font = "10px sans-serif";
+    ctx.fillText((rawMax - (g / 4) * span).toFixed(1), w - padR + 6, y + 3);
   }
-
-  // Auto support & resistance reference lines
   if (extra.sup && extra.res) {
     [[extra.res, "壓力", "#f87171"], [extra.sup, "支撐", "#34d399"]].forEach(([price, lbl, col]) => {
       const y = toY(price);
-      ctx.save();
-      ctx.strokeStyle = col;
-      ctx.setLineDash([3, 4]);
+      ctx.save(); ctx.strokeStyle = col; ctx.setLineDash([3, 4]);
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
-      ctx.fillStyle = col;
-      ctx.font = "10px sans-serif";
-      ctx.fillText(`${lbl} ${price}`, padL + 6, Math.max(12, y - 4));
-      ctx.restore();
+      ctx.fillStyle = col; ctx.font = "10px sans-serif";
+      ctx.fillText(`${lbl} ${price}`, padL + 6, Math.max(12, y - 4)); ctx.restore();
     });
   }
-
   const cw = Math.max(2, (plotW / slice.length) * 0.62);
   slice.forEach((d, i) => {
-    const x = toX(i);
-    const isUp = d.close >= d.open;
-    const col = isUp ? "#ef4444" : "#10b981";
-    ctx.strokeStyle = col;
-    ctx.beginPath(); ctx.moveTo(x, toY(d.high)); ctx.lineTo(x, toY(d.low)); ctx.stroke();
+    const x = toX(i), isUp = d.close >= d.open, col = isUp ? "#ef4444" : "#10b981";
+    ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(x, toY(d.high)); ctx.lineTo(x, toY(d.low)); ctx.stroke();
     ctx.fillStyle = col;
-    const yTop = toY(Math.max(d.open, d.close));
-    const yBot = toY(Math.min(d.open, d.close));
+    const yTop = toY(Math.max(d.open, d.close)), yBot = toY(Math.min(d.open, d.close));
     ctx.fillRect(x - cw / 2, yTop, cw, Math.max(1.5, yBot - yTop));
   });
-
-  ctx.strokeStyle = "#22d3ee";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
+  ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 1.5; ctx.beginPath();
   slice.forEach((d, i) => {
     const sub = slice.slice(Math.max(0, i - 19), i + 1);
     const avg = sub.reduce((s, x) => s + x.close, 0) / sub.length;
@@ -408,15 +570,11 @@ function drawKlineCanvas(canvas, series, extra = {}) {
   ctx.stroke();
 
   (extra.drawings || []).forEach(dr => {
-    ctx.save();
-    ctx.strokeStyle = "#f59e0b";
-    ctx.lineWidth = 1.8;
+    ctx.save(); ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 1.8;
     if (dr.type === "hline") {
-      const y = toY(Number(dr.price));
-      ctx.setLineDash([6, 3]);
+      const y = toY(Number(dr.price)); ctx.setLineDash([6, 3]);
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
-      ctx.fillStyle = "#fbbf24";
-      ctx.font = "11px sans-serif";
+      ctx.fillStyle = "#fbbf24"; ctx.font = "11px sans-serif";
       ctx.fillText(`${dr.label || "價位"}: ${dr.price}`, padL + 6, Math.max(12, y - 5));
     } else if (dr.type === "trend") {
       ctx.beginPath();
@@ -429,67 +587,58 @@ function drawKlineCanvas(canvas, series, extra = {}) {
 }
 
 function drawBarCanvas(canvas, labels, values, title) {
-  const ctx = canvas.getContext("2d");
-  const dpr = window.devicePixelRatio || 1;
-  const rect = canvas.getBoundingClientRect();
-  const w = Math.max(280, rect.width || 400);
-  const h = Math.max(160, rect.height || 190);
-  canvas.width = w * dpr; canvas.height = h * dpr;
-  ctx.scale(dpr, dpr);
-  ctx.clearRect(0, 0, w, h);
-
+  const { ctx, w, h } = setupCanvas(canvas, 200);
   const maxAbs = Math.max(1, ...values.map(v => Math.abs(v)));
-  const pad = 28;
-  const bw = Math.max(12, ((w - pad * 2) / values.length) * 0.55);
+  const pad = 28, bw = Math.max(12, ((w - pad * 2) / values.length) * 0.52);
   values.forEach((v, i) => {
     const x = pad + ((i + 0.5) / values.length) * (w - pad * 2);
-    const barH = (Math.abs(v) / maxAbs) * ((h - 60) / 2);
-    const midY = h / 2 + 6;
+    const barH = (Math.abs(v) / maxAbs) * ((h - 62) / 2), midY = h / 2 + 6;
     ctx.fillStyle = v >= 0 ? "#ef4444" : "#10b981";
     if (v >= 0) ctx.fillRect(x - bw / 2, midY - barH, bw, barH);
     else ctx.fillRect(x - bw / 2, midY, bw, barH);
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "10px sans-serif";
-    ctx.fillText(labels[i] || "", x - 12, h - 10);
-    ctx.fillText(String(v), x - 10, midY - (v >= 0 ? barH + 5 : -barH - 12));
+    ctx.fillStyle = "#94a3b8"; ctx.font = "10px sans-serif";
+    ctx.fillText(labels[i] || "", x - 14, h - 10);
+    ctx.fillText(String(v), x - 12, midY - (v >= 0 ? barH + 5 : -barH - 12));
   });
-  ctx.fillStyle = "#e2e8f0"; ctx.font = "11px sans-serif";
-  ctx.fillText(title || "", 12, 16);
+  ctx.fillStyle = "#e2e8f0"; ctx.font = "11px sans-serif"; ctx.fillText(title || "", 12, 16);
+}
+
+function drawLineAndBarCanvas(canvas, labels, bars, line, title) {
+  const { ctx, w, h } = setupCanvas(canvas, 210);
+  const pad = 32, maxB = Math.max(1, ...bars), bw = Math.max(10, ((w - pad * 2) / bars.length) * 0.5);
+  bars.forEach((v, i) => {
+    const x = pad + ((i + 0.5) / bars.length) * (w - pad * 2);
+    const bh = (v / maxB) * (h - 68);
+    ctx.fillStyle = "rgba(99,102,241,0.55)"; ctx.fillRect(x - bw / 2, h - 26 - bh, bw, bh);
+    ctx.fillStyle = "#94a3b8"; ctx.font = "10px sans-serif"; ctx.fillText(labels[i], x - 12, h - 10);
+  });
+  const maxL = Math.max(...line) + 2, minL = Math.min(...line) - 2, spanL = Math.max(1, maxL - minL);
+  ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2; ctx.beginPath();
+  line.forEach((v, i) => {
+    const x = pad + ((i + 0.5) / line.length) * (w - pad * 2);
+    const y = 26 + (1 - (v - minL) / spanL) * (h - 60);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.fillStyle = "#e2e8f0"; ctx.font = "11px sans-serif"; ctx.fillText(title || "", 12, 16);
 }
 
 function drawEquityCanvas(canvas, st, bt) {
-  const ctx = canvas.getContext("2d");
-  const dpr = window.devicePixelRatio || 1;
-  const rect = canvas.getBoundingClientRect();
-  const w = Math.max(280, rect.width || 600);
-  const h = Math.max(150, rect.height || 180);
-  canvas.width = w * dpr; canvas.height = h * dpr;
-  ctx.scale(dpr, dpr);
-  ctx.clearRect(0, 0, w, h);
-
-  const steps = 12;
-  let eq = 100;
-  const pts = [eq];
+  const { ctx, w, h } = setupCanvas(canvas, 175);
+  const steps = 12; let eq = 100; const pts = [eq];
   for (let i = 1; i <= steps; i++) {
     const delta = i % 4 === 0 ? -state.stopLossPct * 0.6 : (bt.expRet / 2.2 + ((i % 3) - 1) * 0.8);
-    eq = Number((eq * (1 + delta / 100)).toFixed(2));
-    pts.push(eq);
+    eq = Number((eq * (1 + delta / 100)).toFixed(2)); pts.push(eq);
   }
-  const maxV = Math.max(...pts) + 1;
-  const minV = Math.min(...pts) - 1;
-  const span = Math.max(1, maxV - minV);
-  const pad = 26;
-  ctx.strokeStyle = "#38bdf8";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
+  const maxV = Math.max(...pts) + 1, minV = Math.min(...pts) - 1, span = Math.max(1, maxV - minV), pad = 26;
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.beginPath();
   pts.forEach((v, i) => {
     const x = pad + (i / steps) * (w - pad * 2);
     const y = pad + (1 - (v - minV) / span) * (h - pad * 2);
     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.stroke();
-  ctx.fillStyle = "#94a3b8";
-  ctx.font = "11px sans-serif";
+  ctx.fillStyle = "#94a3b8"; ctx.font = "11px sans-serif";
   ctx.fillText(`模擬資金指數：起點 100.0 -> 最新 ${pts[pts.length - 1]}（${st.code}）`, 12, 16);
 }
 
@@ -499,6 +648,9 @@ function renderView(st, series) {
   const drawings = getDrawings(st.code);
 
   if (state.tab === "kline") {
+    const drawChips = drawings.map((d, idx) =>
+      `<span class="pill">${d.type === "hline" ? `${d.label || "價位"} ${d.price}` : "趨勢線"} <button class="btn sm sec" data-del-d="${idx}" style="padding:1px 6px;margin-left:4px;">×</button></span>`
+    ).join("");
     vc.innerHTML = `
       <div class="card">
         <div class="card-title">
@@ -509,6 +661,7 @@ function renderView(st, series) {
             <button class="btn sec sm" id="mTrend">趨勢線${state.drawMode === "trend" ? " ✓" : ""}</button>
             <button class="btn sec sm" id="mUndo">復原</button>
             <button class="btn sec sm" id="mClear">清除畫線</button>
+            <button class="btn sec sm" id="dlKlinePngBtn">下載 K線 PNG</button>
             <select id="rangeSel">
               <option value="40" ${state.kRange === 40 ? "selected" : ""}>近 40 根</option>
               <option value="80" ${state.kRange === 80 ? "selected" : ""}>近 80 根</option>
@@ -517,8 +670,9 @@ function renderView(st, series) {
           </div>
         </div>
         <canvas id="klineWorkCanvas" style="height:320px;"></canvas>
+        <div class="draw-list">${drawChips || '<span style="font-size:12px;color:var(--muted);">尚無自訂畫線，可點「一鍵畫支撐/壓力」或直接點擊圖表繪製。</span>'}</div>
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--muted);">
-          <span>提示：點「一鍵畫支撐/壓力」快速標註，或點圖表繪製自訂水平線/趨勢線。</span>
+          <span>提示：目前標的畫線會自動保存；點「×」可單條移除。</span>
           <button class="btn sm" id="goBacktestFromKline">畫完去跑策略回測 →</button>
         </div>
       </div>
@@ -526,32 +680,27 @@ function renderView(st, series) {
     const c = document.getElementById("klineWorkCanvas");
     const redraw = () => drawKlineCanvas(c, series, { range: state.kRange, drawings, sup, res });
     redraw();
-
     c.onclick = (e) => {
       const r = c.getBoundingClientRect();
-      const rx = (e.clientX - r.left) / r.width;
-      const ry = (e.clientY - r.top) / r.height;
+      const rx = (e.clientX - r.left) / r.width, ry = (e.clientY - r.top) / r.height;
       if (state.drawMode === "hline") {
-        const price = (st.base * (1.12 - ry * 0.24)).toFixed(1);
-        drawings.push({ type: "hline", price, label: "自訂價位" });
-        saveState();
-        renderView(st, series);
+        drawings.push({ type: "hline", price: (st.base * (1.12 - ry * 0.24)).toFixed(1), label: "自訂價位" });
+        saveState(); renderView(st, series);
       } else {
-        if (!state.pendingPt) {
-          state.pendingPt = { x: rx, y: ry };
-        } else {
-          drawings.push({ type: "trend", x1: state.pendingPt.x, y1: state.pendingPt.y, x2: rx, y2: ry });
-          state.pendingPt = null;
-          saveState();
-          renderView(st, series);
-        }
+        if (!state.pendingPt) state.pendingPt = { x: rx, y: ry };
+        else { drawings.push({ type: "trend", x1: state.pendingPt.x, y1: state.pendingPt.y, x2: rx, y2: ry }); state.pendingPt = null; saveState(); renderView(st, series); }
       }
     };
+    vc.querySelectorAll("button[data-del-d]").forEach(btn => {
+      btn.onclick = () => { drawings.splice(Number(btn.dataset.delD), 1); saveState(); renderView(st, series); };
+    });
     document.getElementById("addSupResBtn").onclick = () => {
       drawings.push({ type: "hline", price: sup.toFixed(1), label: "支撐" });
       drawings.push({ type: "hline", price: res.toFixed(1), label: "壓力" });
-      saveState();
-      renderView(st, series);
+      saveState(); renderView(st, series);
+    };
+    document.getElementById("dlKlinePngBtn").onclick = () => {
+      const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = `${st.code}_kline_chart.png`; a.click();
     };
     document.getElementById("mHline").onclick = () => { state.drawMode = "hline"; state.pendingPt = null; renderView(st, series); };
     document.getElementById("mTrend").onclick = () => { state.drawMode = "trend"; state.pendingPt = null; renderView(st, series); };
@@ -559,6 +708,216 @@ function renderView(st, series) {
     document.getElementById("mClear").onclick = () => { state.drawingsByCode[st.code] = []; state.pendingPt = null; saveState(); renderView(st, series); };
     document.getElementById("rangeSel").onchange = (e) => { state.kRange = Number(e.target.value); saveState(); redraw(); };
     document.getElementById("goBacktestFromKline").onclick = () => { state.tab = "backtest"; saveState(); renderAll(); };
+    return;
+  }
+
+  if (state.tab === "chiprisk") {
+    const riskLevel = st.marginUse > 25 ? "偏高（留意追高槓桿）" : "可控（融資水位溫和）";
+    vc.innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><span>融資使用率與券資比趨勢（${st.code} ${st.name}）</span><span class="pill">${riskLevel}</span></div>
+          <canvas id="chipRiskCanvas"></canvas>
+          <div class="kpi-row">
+            <span class="pill">融資使用率：<strong>${st.marginUse}%</strong></span>
+            <span class="pill">券資比：<strong>${st.shortRatio}%</strong></span>
+            <span class="pill">外資持股比：<strong>${st.foreignPct}%</strong></span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title"><span>三大法人連續買賣超與籌碼結構</span><span class="pill">近 5 日計量</span></div>
+          <table>
+            <thead><tr><th>籌碼維度</th><th>最新數據</th><th>狀態判讀</th></tr></thead>
+            <tbody>
+              <tr><td>外資動向</td><td class="${st.chg >= 0 ? "up" : "down"}">${st.chg >= 0 ? "+3,664 張" : "-4,120 張"}</td><td>${st.chg >= 0 ? "連續回補" : "高檔調節"}</td></tr>
+              <tr><td>投信動向</td><td class="up">+1,293 張</td><td>波段穩定承接</td></tr>
+              <tr><td>自營商動向</td><td class="down">-418 張</td><td>短線避險調節</td></tr>
+              <tr><td>當沖成交佔比</td><td>34.8%</td><td>短線交投活絡</td></tr>
+              <tr><td>千張大戶持股</td><td>${(st.foreignPct + 11.2).toFixed(1)}%</td><td>籌碼集中度穩健</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    drawLineAndBarCanvas(
+      document.getElementById("chipRiskCanvas"),
+      ["W-5", "W-4", "W-3", "W-2", "W-1", "本週"],
+      [st.marginUse - 2.5, st.marginUse - 1.8, st.marginUse - 1.1, st.marginUse - 0.6, st.marginUse - 0.2, st.marginUse],
+      [st.shortRatio - 1.5, st.shortRatio - 0.8, st.shortRatio + 0.4, st.shortRatio - 0.3, st.shortRatio + 0.7, st.shortRatio],
+      `${st.code} 融資使用率(柱) vs 券資比%(線)`
+    );
+    return;
+  }
+
+  if (state.tab === "fundamental") {
+    vc.innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><span>月營收與年增率 YoY（${st.code} ${st.name}）</span><span class="pill">營收動能</span></div>
+          <canvas id="revCanvas"></canvas>
+          <div style="font-size:12px;color:var(--muted);">近月營收維持年增正成長，累計年增 +28.4%，基本面具備下檔支撐。</div>
+        </div>
+        <div class="card">
+          <div class="card-title"><span>本益比 / 淨值比評價位階與股利</span><span class="pill">近 5 年區間</span></div>
+          <table>
+            <thead><tr><th>基本面指標</th><th>目前數值</th><th>歷史位階評估</th></tr></thead>
+            <tbody>
+              <tr><td>本益比 (PE)</td><td><strong>${st.pe} 倍</strong></td><td>${st.pe <= 18 ? "合理偏低區間" : "合理偏高區間"}</td></tr>
+              <tr><td>股價淨值比 (PB)</td><td><strong>${st.pb} 倍</strong></td><td>反映 ROE ${st.roe}% 溢價</td></tr>
+              <tr><td>現金殖利率</td><td><strong>${st.yield}%</strong></td><td>連續配息紀錄穩定</td></tr>
+              <tr><td>外資持股比率</td><td><strong>${st.foreignPct}%</strong></td><td>長線機構核心配置</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    drawLineAndBarCanvas(
+      document.getElementById("revCanvas"),
+      ["06月", "07月", "08月", "09月", "10月", "11月"],
+      [2150, 2320, 2480, 2590, 2740, 2890],
+      [18.5, 22.1, 25.4, 29.0, 31.2, 34.8],
+      `${st.code} 月營收規模(柱) vs 年增率%(線)`
+    );
+    return;
+  }
+
+  if (state.tab === "valuation") {
+    const cheap = Number((st.base * 0.85).toFixed(1));
+    const fair = Number((st.base * 0.96).toFixed(1));
+    const exp = Number((st.base * 1.12).toFixed(1));
+    vc.innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><span>財報三率走勢（毛利率 / 營益率 / 淨利率）</span><span class="pill">EPS ${st.eps} 元</span></div>
+          <canvas id="marginCanvas"></canvas>
+          <div class="kpi-row">
+            <span class="pill">毛利率：<strong>${st.gross}%</strong></span>
+            <span class="pill">營益率：<strong>${st.opm}%</strong></span>
+            <span class="pill">淨利率：<strong>${st.npm}%</strong></span>
+            <span class="pill">ROE：<strong>${st.roe}%</strong></span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title"><span>多模型目標價區間試算</span><span class="pill">現價 ${st.base}</span></div>
+          <table>
+            <thead><tr><th>估值模型</th><th>便宜價</th><th>合理價</th><th>昂貴價</th></tr></thead>
+            <tbody>
+              <tr><td>本益比法 (PE Band)</td><td>${(cheap * 1.02).toFixed(1)}</td><td>${(fair * 1.03).toFixed(1)}</td><td>${(exp * 1.04).toFixed(1)}</td></tr>
+              <tr><td>淨值比法 (PB Band)</td><td>${(cheap * 0.97).toFixed(1)}</td><td>${(fair * 0.98).toFixed(1)}</td><td>${(exp * 0.96).toFixed(1)}</td></tr>
+              <tr><td>殖利率折現法</td><td>${(cheap * 0.92).toFixed(1)}</td><td>${(fair * 0.93).toFixed(1)}</td><td>${(exp * 0.91).toFixed(1)}</td></tr>
+              <tr><td><strong>綜合中位數區間</strong></td><td class="down"><strong>${cheap}</strong></td><td><strong>${fair}</strong></td><td class="up"><strong>${exp}</strong></td></tr>
+            </tbody>
+          </table>
+          <div style="font-size:12px;color:var(--muted);">目前現價 ${st.base} 位於「${st.base > fair ? "合理偏高區間" : "合理偏低區間"}」，建議搭配支撐 ${sup} 分批操作。</div>
+        </div>
+      </div>
+    `;
+    drawLineAndBarCanvas(
+      document.getElementById("marginCanvas"),
+      ["25Q2", "25Q3", "25Q4", "26Q1", "26Q2", "26Q3"],
+      [st.gross - 2.1, st.gross - 1.5, st.gross - 1.1, st.gross - 0.7, st.gross - 0.3, st.gross],
+      [st.npm - 1.8, st.npm - 1.2, st.npm - 0.9, st.npm - 0.5, st.npm - 0.2, st.npm],
+      `${st.code} 毛利率%(柱) vs 淨利率%(線)`
+    );
+    return;
+  }
+
+  if (state.tab === "news") {
+    const items = getNewsItems(st).filter(it => {
+      if (state.newsFilter !== "all" && it.sentiment !== state.newsFilter) return false;
+      if (state.newsQuery && !it.title.includes(state.newsQuery) && !it.summary.includes(state.newsQuery)) return false;
+      return true;
+    });
+    vc.innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><span>新聞情緒分數時間軸（${st.code} ${st.name}）</span><span class="pill">整體情緒：偏多 (+0.21)</span></div>
+          <canvas id="newsCanvas"></canvas>
+          <div style="font-size:12px;color:var(--muted);">正值代表利多輿情佔優，負值代表高檔警戒或獲利了結雜音。</div>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span>即時輿情與 AI 摘要判讀</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <select id="newsFilterSel">
+                <option value="all" ${state.newsFilter === "all" ? "selected" : ""}>全部</option>
+                <option value="bull" ${state.newsFilter === "bull" ? "selected" : ""}>利多</option>
+                <option value="neu" ${state.newsFilter === "neu" ? "selected" : ""}>中性</option>
+                <option value="bear" ${state.newsFilter === "bear" ? "selected" : ""}>利空</option>
+              </select>
+              <input id="newsSearchInput" type="text" value="${state.newsQuery}" placeholder="搜尋關鍵字..." style="width:120px;" />
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${items.map((it, idx) => `
+              <div class="news-item" data-news-idx="${idx}">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                  <span class="pill ${it.sentiment}">${it.tag} (${it.score})</span>
+                  <small style="color:var(--muted);">${it.time} · ${it.source}</small>
+                </div>
+                <div style="font-weight:700;font-size:13px;">${it.title}</div>
+                ${state.expandedNewsIdx === idx ? `<div style="margin-top:6px;font-size:12px;color:var(--accent-2);">${it.summary}</div>` : ""}
+              </div>
+            `).join("") || '<span style="color:var(--muted);font-size:12px;">無符合條件的新聞</span>'}
+          </div>
+        </div>
+      </div>
+    `;
+    drawBarCanvas(document.getElementById("newsCanvas"), ["Day-4", "Day-3", "Day-2", "Day-1", "今日"], [-0.35, 0.42, 0.65, -0.22, 0.78], `${st.code} 近 5 日新聞情緒淨分數`);
+    document.getElementById("newsFilterSel").onchange = (e) => { state.newsFilter = e.target.value; renderView(st, series); };
+    document.getElementById("newsSearchInput").oninput = (e) => { state.newsQuery = e.target.value.trim(); renderView(st, series); };
+    vc.querySelectorAll(".news-item").forEach(el => {
+      el.onclick = () => { state.expandedNewsIdx = Number(el.dataset.newsIdx); renderView(st, series); };
+    });
+    return;
+  }
+
+  if (state.tab === "alerts") {
+    const pos = getPosition(st), rules = getAlertRules(st);
+    const pnlPct = (((st.base - pos.cost) / Math.max(0.1, pos.cost)) * 100).toFixed(2);
+    const pnlAmt = Math.round((st.base - pos.cost) * pos.lots * 1000);
+    const distSl = (((st.base - pos.stopPrice) / st.base) * 100).toFixed(1);
+    const distTp = (((pos.targetPrice - st.base) / st.base) * 100).toFixed(1);
+    vc.innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><span>持倉損益與停損停利監控（${st.code} ${st.name}）</span><span class="pill ${pnlAmt >= 0 ? "bull" : "bear"}">${pnlAmt >= 0 ? "獲利中" : "帳面虧損"}</span></div>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+            <label style="font-size:12px;">買進均價：<input id="posCost" type="number" step="0.5" value="${pos.cost}" style="width:100%;" /></label>
+            <label style="font-size:12px;">持有張數：<input id="posLots" type="number" min="1" value="${pos.lots}" style="width:100%;" /></label>
+            <label style="font-size:12px;">停損觸發價：<input id="posSl" type="number" step="0.5" value="${pos.stopPrice}" style="width:100%;" /></label>
+            <label style="font-size:12px;">停利目標價：<input id="posTp" type="number" step="0.5" value="${pos.targetPrice}" style="width:100%;" /></label>
+          </div>
+          <div class="kpi-row">
+            <span class="pill">未實現損益：<strong class="${pnlAmt >= 0 ? "up" : "down"}">${pnlAmt >= 0 ? "+" : ""}${pnlAmt.toLocaleString()} 元 (${pnlPct}%)</strong></span>
+            <span class="pill">距停損空間：<strong>${distSl}%</strong></span>
+            <span class="pill">距停利空間：<strong>${distTp}%</strong></span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title"><span>盤後自動化條件警示清單</span><button class="btn sm sec" id="addRuleBtn">+ 新增規則</button></div>
+          <table>
+            <thead><tr><th>警示項目</th><th>觸發條件</th><th>狀態</th></tr></thead>
+            <tbody>
+              ${rules.map((r, i) => `
+                <tr>
+                  <td>${r.type}</td><td>${r.cond}</td>
+                  <td><button class="btn sm sec" data-toggle-rule="${i}">${r.active ? "監控中 ✓" : "已暫停"}</button></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    document.getElementById("posCost").onchange = (e) => { pos.cost = Number(e.target.value) || st.base; saveState(); renderView(st, series); };
+    document.getElementById("posLots").onchange = (e) => { pos.lots = Number(e.target.value) || 1; saveState(); renderView(st, series); };
+    document.getElementById("posSl").onchange = (e) => { pos.stopPrice = Number(e.target.value) || sup; saveState(); renderView(st, series); };
+    document.getElementById("posTp").onchange = (e) => { pos.targetPrice = Number(e.target.value) || res; saveState(); renderView(st, series); };
+    document.getElementById("addRuleBtn").onclick = () => { rules.push({ type: "量能異常放大", cond: "單日成交量 > 20日均量 2 倍", active: true }); saveState(); renderView(st, series); };
+    vc.querySelectorAll("button[data-toggle-rule]").forEach(btn => {
+      btn.onclick = () => { const idx = Number(btn.dataset.toggleRule); rules[idx].active = !rules[idx].active; saveState(); renderView(st, series); };
+    });
     return;
   }
 
@@ -600,48 +959,61 @@ function renderView(st, series) {
     return;
   }
 
-  if (state.tab === "report" || state.tab === "compare") {
-    const scanCodes = state.tab === "report" ? state.watchlist : Object.keys(STOCKS);
-    const rows = scanCodes.map(c => {
-      const item = getStock(c);
+  if (state.tab === "report" || state.tab === "compare" || state.tab === "star") {
+    const baseList = (state.tab === "report" ? state.watchlist : Object.keys(STOCKS)).map(c => getStock(c));
+    const filtered = baseList.filter(item => state.scanFilter === "bull" ? item.score >= 60 : state.scanFilter === "watch" ? item.score < 60 : true);
+    if (state.sortByScoreDesc) filtered.sort((a, b) => b.score - a.score);
+    const rows = filtered.map(item => {
       const lv = getLevels(item);
+      const canRemove = state.tab === "report" && state.watchlist.length > 1;
       return `<tr>
-        <td><strong>${item.code}</strong></td>
-        <td>${item.name}</td>
-        <td>${item.base.toFixed(1)}</td>
-        <td>${item.pct}</td>
-        <td>${item.score}/100</td>
-        <td>${lv.sup} / ${lv.res}</td>
-        <td>${item.signal}</td>
+        <td><strong>${item.code}</strong></td><td>${item.name}</td><td>${item.sector}</td><td>${Number(item.base).toFixed(1)}</td><td>${item.pct}</td>
+        <td>${item.score}/100</td><td>${lv.sup} / ${lv.res}</td><td>${item.signal}</td>
         <td>
           <button class="btn sm sec" data-act="kline" data-c="${item.code}">K線畫線</button>
           <button class="btn sm sec" data-act="bt" data-c="${item.code}">回測</button>
+          ${canRemove ? `<button class="btn sm sec" data-act="rm" data-c="${item.code}">移除</button>` : ""}
         </td>
       </tr>`;
     }).join("");
+    const titleMap = { report: "盤後自選股快速掃描（任務報告）", compare: "產業同業評分與位階比較", star: `產業星鏈同業連動分析（核心：${st.code} ${st.name} · ${st.sector}）` };
     vc.innerHTML = `
       <div class="card">
         <div class="card-title">
-          <span>${state.tab === "report" ? "盤後自選股快速掃描（任務報告）" : "產業同業評分與位階比較"}</span>
-          <span class="pill">共 ${scanCodes.length} 檔標的</span>
+          <span>${titleMap[state.tab]}</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <select id="scanFilterSel">
+              <option value="all" ${state.scanFilter === "all" ? "selected" : ""}>全部標的</option>
+              <option value="bull" ${state.scanFilter === "bull" ? "selected" : ""}>偏多評分 ≥ 60</option>
+              <option value="watch" ${state.scanFilter === "watch" ? "selected" : ""}>震盪留意 &lt; 60</option>
+            </select>
+            <button class="btn sm sec" id="toggleSortBtn">評分排序：${state.sortByScoreDesc ? "高到低 ↓" : "預設"}</button>
+            <span class="pill">顯示 ${filtered.length} 檔</span>
+          </div>
         </div>
         <table>
-          <thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲幅</th><th>AI評分</th><th>支撐/壓力</th><th>主力語意</th><th>快捷動作</th></tr></thead>
-          <tbody>${rows}</tbody>
+          <thead><tr><th>代號</th><th>名稱</th><th>族群</th><th>收盤</th><th>漲幅</th><th>AI評分</th><th>支撐/壓力</th><th>主力語意</th><th>快捷動作</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="9">目前篩選條件下無符合標的</td></tr>'}</tbody>
         </table>
       </div>
     `;
+    document.getElementById("scanFilterSel").onchange = (e) => { state.scanFilter = e.target.value; saveState(); renderView(st, series); };
+    document.getElementById("toggleSortBtn").onclick = () => { state.sortByScoreDesc = !state.sortByScoreDesc; saveState(); renderView(st, series); };
     vc.querySelectorAll("button[data-act]").forEach(btn => {
       btn.onclick = () => {
-        state.code = btn.dataset.c;
-        state.tab = btn.dataset.act === "kline" ? "kline" : "backtest";
-        saveState();
-        renderAll();
+        const targetCode = btn.dataset.c;
+        if (btn.dataset.act === "rm") {
+          state.watchlist = state.watchlist.filter(x => x !== targetCode);
+          if (state.code === targetCode) state.code = state.watchlist[0];
+          saveState(); renderAll(); return;
+        }
+        state.code = targetCode; state.tab = btn.dataset.act === "kline" ? "kline" : "backtest"; saveState(); renderAll();
       };
     });
     return;
   }
 
+  const bullPct = Math.min(82, Math.max(35, st.score)), bearPct = 100 - bullPct;
   const activeTabObj = TABS.find(t => t.id === state.tab) || TABS[0];
   vc.innerHTML = `
     <div class="grid-2">
@@ -649,105 +1021,69 @@ function renderView(st, series) {
         <div class="card-title"><span>01 主 K 線與支撐壓力（${st.code} ${st.name}）</span><span class="pill">${activeTabObj.label}</span></div>
         <canvas id="mainChart"></canvas>
         <div style="display:flex;gap:14px;font-size:12px;color:var(--muted);flex-wrap:wrap;">
-          <span>支撐參考：<strong>${sup}</strong></span>
-          <span>壓力參考：<strong>${res}</strong></span>
-          <span>主力語意：<strong>${st.signal}</strong></span>
+          <span>支撐參考：<strong>${sup}</strong></span><span>壓力參考：<strong>${res}</strong></span><span>主力語意：<strong>${st.signal}</strong></span>
         </div>
       </div>
       <div class="card">
-        <div class="card-title"><span>02 近期籌碼與動能計量</span><span class="pill">規則引擎</span></div>
+        <div class="card-title"><span>02 法人籌碼與多空能量決策核心</span><span class="pill">AI 評分 ${st.score}/100</span></div>
         <canvas id="barChart"></canvas>
-        <div style="font-size:12px;color:var(--muted);">產業別：${st.sector} · 綜合評分 ${st.score}/100 · 建議搭配分批與停損紀律。</div>
+        <div style="font-size:12px;">
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span class="up">多方能量 ${bullPct}%</span><span class="down">空方能量 ${bearPct}%</span></div>
+          <div class="bar-meter"><div class="bar-fill" style="width:${bullPct}%;"></div></div>
+        </div>
+        <div style="font-size:12px;color:var(--muted);">PE ${st.pe} 倍 · 殖利率 ${st.yield}% · 融資使用率 ${st.marginUse}% · 建議守穩支撐 ${sup} 再行加碼。</div>
       </div>
     </div>
   `;
   drawKlineCanvas(document.getElementById("mainChart"), series, { range: 70, drawings, sup, res });
-  drawBarCanvas(
-    document.getElementById("barChart"),
-    ["D-4", "D-3", "D-2", "D-1", "今日"],
-    [1200, -850, 2400, -1450, st.chg >= 0 ? 3664 : -1820],
-    `${st.code} 法人買賣超模擬（張）`
-  );
+  drawBarCanvas(document.getElementById("barChart"), ["D-4", "D-3", "D-2", "D-1", "今日"], [1200, -850, 2400, -1450, st.chg >= 0 ? 3664 : -1820], `${st.code} 法人買賣超模擬（張）`);
 }
 
 function exportFullHtmlReport(st) {
-  const bt = calcBacktest(st);
-  const lv = getLevels(st);
-  const drawings = getDrawings(st.code);
+  const bt = calcBacktest(st), lv = getLevels(st), pos = getPosition(st), drawings = getDrawings(st.code);
   const watchRows = state.watchlist.map(c => {
-    const w = getStock(c);
-    const wLv = getLevels(w);
+    const w = getStock(c), wLv = getLevels(w);
     return `<tr><td>${w.code}</td><td>${w.name}</td><td>${w.base}</td><td>${w.pct}</td><td>${w.score}/100</td><td>${wLv.sup} / ${wLv.res}</td><td>${w.signal}</td></tr>`;
   }).join("");
-  const drawText = drawings.length
-    ? drawings.map(d => d.type === "hline" ? `${d.label || "水平線"}: ${d.price}` : "趨勢線").join("；")
-    : "尚無自訂畫線";
-
-  const htmlDoc = `<!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="UTF-8" /><title>${st.code} ${st.name} 盤後報告</title>
-<style>body{font-family:"Microsoft JhengHei",sans-serif;padding:24px;color:#0f172a;line-height:1.6;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;}</style>
-</head><body>
-  <h2>台股 AI 儀表板 — 盤後複盤報告（${st.code} ${st.name}）</h2>
-  <p><strong>收盤價：</strong>${st.base}（${st.pct}）｜<strong>AI 綜合評分：</strong>${st.score}/100｜<strong>支撐/壓力：</strong>${lv.sup} / ${lv.res}</p>
-  <p><strong>K線標註紀錄：</strong>${drawText}</p>
-  <p><strong>策略回測摘要：</strong>停損 ${state.stopLossPct}% / 停利 ${state.takeProfitPct}% / 持有 ${state.holdDays} 天｜勝率 ${bt.winRate}%｜期望值 ${bt.expRet}%｜最大回撤 -${bt.maxDd}%</p>
-  <h3>自選股盤後掃描清單</h3>
-  <table><thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲幅</th><th>AI評分</th><th>支撐/壓力</th><th>主力語意</th></tr></thead><tbody>${watchRows}</tbody></table>
-</body></html>`;
-
+  const drawText = drawings.length ? drawings.map(d => d.type === "hline" ? `${d.label || "水平線"}: ${d.price}` : "趨勢線").join("；") : "尚無自訂畫線";
+  const htmlDoc = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8" /><title>${st.code} ${st.name} 盤後報告</title><style>body{font-family:"Microsoft JhengHei",sans-serif;padding:24px;color:#0f172a;line-height:1.6;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;}</style></head><body><h2>台股 AI 儀表板 — 盤後完整複盤報告（${st.code} ${st.name}）</h2><p><strong>資料來源：</strong>${state.sourceLabel}｜<strong>收盤價：</strong>${st.base}（${st.pct}）｜<strong>AI 綜合評分：</strong>${st.score}/100｜<strong>支撐/壓力：</strong>${lv.sup} / ${lv.res}</p><p><strong>基本與估值：</strong>本益比 ${st.pe} 倍｜淨值比 ${st.pb} 倍｜殖利率 ${st.yield}%｜毛利率 ${st.gross}%｜EPS ${st.eps} 元</p><p><strong>籌碼與融資券：</strong>融資使用率 ${st.marginUse}%｜券資比 ${st.shortRatio}%｜外資持股 ${st.foreignPct}%</p><p><strong>持倉監控設定：</strong>成本 ${pos.cost}（${pos.lots} 張）｜停損價 ${pos.stopPrice}｜停利價 ${pos.targetPrice}</p><p><strong>K線標註紀錄：</strong>${drawText}</p><p><strong>策略回測摘要：</strong>停損 ${state.stopLossPct}% / 停利 ${state.takeProfitPct}% / 持有 ${state.holdDays} 天｜勝率 ${bt.winRate}%｜期望值 ${bt.expRet}%｜最大回撤 -${bt.maxDd}%</p><h3>自選股盤後掃描清單</h3><table><thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲幅</th><th>AI評分</th><th>支撐/壓力</th><th>主力語意</th></tr></thead><tbody>${watchRows}</tbody></table></body></html>`;
   const blob = new Blob([htmlDoc], { type: "text/html;charset=utf-8;" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `${st.code}_afterhours_report.html`;
-  a.click();
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${st.code}_afterhours_full_report.html`; a.click();
 }
 
 function renderAll() {
-  const st = getStock(state.code);
-  const series = genSeries(st, 90);
-  renderNav();
-  renderTopAndQuote(st);
-  renderView(st, series);
+  const st = getStock(state.code), series = genSeries(st, 90);
+  renderNav(); renderTopAndQuote(st); renderView(st, series);
 }
 
 document.getElementById("analyzeBtn").onclick = () => {
   const val = document.getElementById("codeInput").value.trim();
-  if (val) { state.code = val; state.pendingPt = null; saveState(); }
-  renderAll();
+  if (val) { state.code = val; state.pendingPt = null; saveState(); renderAll(); syncPublicMarketData(state.code); }
+  else renderAll();
 };
-document.getElementById("codeInput").onkeydown = (e) => {
-  if (e.key === "Enter") document.getElementById("analyzeBtn").click();
-};
+document.getElementById("codeInput").onkeydown = (e) => { if (e.key === "Enter") document.getElementById("analyzeBtn").click(); };
 document.getElementById("addWatchBtn").onclick = () => {
   const clean = state.code.trim().toUpperCase();
-  if (clean && !state.watchlist.includes(clean)) {
-    state.watchlist.push(clean);
-    saveState();
-    renderAll();
-  }
+  if (clean && !state.watchlist.includes(clean)) { state.watchlist.push(clean); saveState(); renderAll(); }
 };
+document.getElementById("syncPublicBtn").onclick = () => syncPublicMarketData(state.code);
 document.getElementById("wfScanBtn").onclick = () => { state.tab = "report"; saveState(); renderAll(); };
 document.getElementById("wfKlineBtn").onclick = () => { state.tab = "kline"; saveState(); renderAll(); };
 document.getElementById("wfBacktestBtn").onclick = () => { state.tab = "backtest"; saveState(); renderAll(); };
 document.getElementById("wfExportBtn").onclick = () => exportFullHtmlReport(getStock(state.code));
-
 document.getElementById("cycleThemeBtn").onclick = () => {
   document.body.classList.remove(...THEMES.map(x => x.cls).filter(Boolean));
   state.themeIdx = (state.themeIdx + 1) % THEMES.length;
   const th = THEMES[state.themeIdx];
   if (th.cls) document.body.classList.add(th.cls);
   document.getElementById("cycleThemeBtn").textContent = `切換配色：${th.name}`;
-  saveState();
-  renderAll();
+  saveState(); renderAll();
 };
 document.getElementById("exportCsvBtn").onclick = () => {
   const st = getStock(state.code);
   const rows = genSeries(st, 30).map(d => `${st.code},${d.idx + 1},${d.open},${d.high},${d.low},${d.close},${d.vol}`);
   const blob = new Blob(["code,day,open,high,low,close,vol\n" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `${st.code}_radar_series.csv`;
-  a.click();
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${st.code}_radar_series.csv`; a.click();
 };
 document.getElementById("exportHtmlBtn").onclick = () => exportFullHtmlReport(getStock(state.code));
 
