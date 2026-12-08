@@ -774,6 +774,9 @@ class RadarHandler(SimpleHTTPRequestHandler):
             self.send_json(resolve_news(code, name, force=force))
             return
 
+        if parsed.path in ("/manifest.json", "/sw.js"):
+            self.path = parsed.path
+            return super().do_GET()
         if parsed.path == "/" or parsed.path == "":
             self.path = "/index.html"
         return super().do_GET()
