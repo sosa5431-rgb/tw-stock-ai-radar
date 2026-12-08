@@ -241,7 +241,7 @@
       <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <button type="button" class="btn" onclick="loadBigDataTarget('NVDA')">載入範例：NVDA 輝達</button>
         <button type="button" class="btn" onclick="loadBigDataTarget(state.code || '2330')">帶入目前看盤標的</button>
-        <button type="button" class="btn" onclick="runBigDataRiskAnalysis()">重新執行 AI 研判</button>
+        <button type="button" class="btn" onclick="syncBigDataABNow()">重新執行 AI 研判</button>
       </div>
     </div>
     <div id="bigdataSummaryBox"></div>
@@ -1977,63 +1977,104 @@ function runBigDataRiskAnalysis() {
     return "color:#f8fafc; font-weight:700;";
   }
 
+  function scoreHeadlineText(title, sourceName, url, tagPrefix, targetCode) {
+    let score = 0;
+    let credLevel = "mid";
+    let credText = "中（公開新聞交叉比對）";
+    let channel = "新聞訊息";
+
+    if (/聽證|國會|制裁|管制|關稅|主權|治理|外交|政策|平準金|監管/.test(title)) {
+      channel = "特殊社會相關產業消息";
+      credLevel = "high";
+      credText = "中高（政策與官方動態報導）";
+    } else if (/傳聞|據傳|小道|消息人士|爆料|預測|喊價/.test(title)) {
+      channel = "小道消息";
+      credLevel = "low";
+      credText = "低（市場傳聞／未經證實）";
+    } else if (/財報|營收|EPS|毛利|資本支出|法人|外資|投信|配息|殖利率|淨值|漲|跌/.test(title)) {
+      channel = "財經訊息";
+      credLevel = "high";
+      credText = "高（市場與財經數據報導）";
+    }
+
+    RISK_LEXICON.concat(BULL_LEXICON).forEach(function(item) {
+      if (title.includes(item.kw)) {
+        score += item.score;
+        credLevel = item.level;
+        credText = item.label;
+      }
+    });
+
+    if (score === 0) {
+      score = channel === "小道消息" ? -6 : 5;
+    }
+    score = Math.max(-20, Math.min(20, score));
+
+    return {
+      channel: channel,
+      title: tagPrefix + title,
+      stance: score > 0 ? "看漲支撐" : (score < -10 ? "看跌壓制" : "警戒觀察"),
+      credibility: credText,
+      credibilityLevel: credLevel,
+      impactScore: (score > 0 ? "+" : "") + score,
+      critique: "【即時抓取與多維度評筆】針對 " + targetCode + " 即時擷取之最新報導「" + title + "」，依關鍵字風險詞庫與可信度權重自動核算邊際影響，建議搭配下方深度事件庫交叉驗證。",
+      sourceLabel: sourceName || "即時公開財經新聞",
+      keyUrl: (url && /^https?:\/\//i.test(url)) ? url : "https://tw.stock.yahoo.com/quote/" + encodeURIComponent(targetCode)
+    };
+  }
+
   function extractLiveAppNewsSignals(targetCode) {
     const out = [];
     const newsArr = Array.isArray(window.state && window.state.news) ? window.state.news : [];
     const codeUpper = String(targetCode || "").toUpperCase();
     const baseProfile = BIGDATA_PROFILES[codeUpper];
-    const targetName = baseProfile ? baseProfile.name : "";
+    const targetName = baseProfile ? baseProfile.name.split(" ")[0] : "";
 
-    const matchedNews = newsArr.filter(function(n) {
+    let matchedNews = newsArr.filter(function(n) {
       const text = JSON.stringify(n || "").toUpperCase();
       return (codeUpper && text.includes(codeUpper)) || (targetName && text.includes(targetName.toUpperCase()));
-    }).slice(0, 2);
+    });
+
+    // 若沒有精準命中個股代號，取 App 內最新 2 則大盤／總經即時快訊作為環境權重
+    if (matchedNews.length === 0 && newsArr.length > 0) {
+      matchedNews = newsArr.slice(0, 2);
+    } else {
+      matchedNews = matchedNews.slice(0, 2);
+    }
 
     matchedNews.forEach(function(n, i) {
-      const title = (n && (n.title || n.headline || n.summary)) || ("即時快訊 #" + (i + 1));
-      let score = 0;
-      let credLevel = "mid";
-      let credText = "中（App 即時新聞快訊）";
-      let channel = "新聞訊息";
-
-      if (/聽證|國會|制裁|管制|關稅|主權|治理|外交|政策/.test(title)) {
-        channel = "特殊社會相關產業消息";
-      } else if (/傳聞|據傳|小道|消息人士|爆料/.test(title)) {
-        channel = "小道消息";
-      } else if (/財報|營收|EPS|毛利|資本支出|法人|外資|投信|配息/.test(title)) {
-        channel = "財經訊息";
-      }
-
-      RISK_LEXICON.concat(BULL_LEXICON).forEach(function(item) {
-        if (title.includes(item.kw)) {
-          score += item.score;
-          credLevel = item.level;
-          credText = item.label;
-        }
-      });
-
-      if (score === 0) {
-        score = channel === "小道消息" ? -6 : 5;
-      }
-      score = Math.max(-20, Math.min(20, score));
-
-      out.push({
-        channel: channel,
-        title: "【A層即時快訊】" + title,
-        stance: score > 0 ? "看漲支撐" : (score < -10 ? "看跌壓制" : "警戒觀察"),
-        credibility: credText,
-        credibilityLevel: credLevel,
-        impactScore: (score > 0 ? "+" : "") + score,
-        critique: "【A層・即時快訊與盤面引擎】由 App 既有即時新聞串流自動擷取並依風險詞庫加權評筆，即時反映最新盤面消息對 " + codeUpper + " 的多空邊際影響。",
-        sourceLabel: (n && n.source) || "App 即時新聞快訊引擎",
-        keyUrl: (n && n.url && /^https?:\/\//i.test(n.url)) ? n.url : "https://mops.twse.com.tw/mops/web/index"
-      });
+      const title = (n && (n.title || n.headline || n.summary)) || ("盤面即時快訊 #" + (i + 1));
+      out.push(scoreHeadlineText(title, (n && n.source) || "App 即時快訊", n && n.url, "【A層即時快訊】", codeUpper));
     });
+
+    // 同步讀取目前看盤標的之即時報價漲跌幅作為盤面動能訊號
+    const st = (typeof getStock === "function") ? getStock(codeUpper) : null;
+    if (st && typeof st.changePct === "number" && !isNaN(st.changePct)) {
+      const pct = st.changePct;
+      const pts = Math.max(-14, Math.min(14, Math.round(pct * 2.5)));
+      if (pts !== 0) {
+        out.push({
+          channel: "財經訊息",
+          title: "【A層即時盤面】" + codeUpper + " 即時漲跌幅 " + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "% 動能權重",
+          stance: pts > 0 ? "看漲支撐" : "看跌壓制",
+          credibility: "高（即時報價行情數據）",
+          credibilityLevel: "high",
+          impactScore: (pts > 0 ? "+" : "") + pts,
+          critique: "【A層・即時盤面量價引擎】直接讀取目前看盤報價變動幅度（" + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%），動態修正短線多空機率與整合風險指數。",
+          sourceLabel: "Yahoo Finance / TWSE 即時盤面報價",
+          keyUrl: "https://tw.stock.yahoo.com/quote/" + encodeURIComponent(codeUpper)
+        });
+      }
+    }
 
     return out;
   }
 
   async function fetchBackendBigDataRisk(targetCode) {
+    const baseProfile = BIGDATA_PROFILES[targetCode];
+    const queryKeyword = baseProfile ? (targetCode + " " + baseProfile.name.split(" ")[0]) : targetCode;
+
+    // 1. 先嘗試同源或自訂後端 /api/bigdata-risk
     const baseCandidates = [];
     if (window.BIGDATA_API_BASE) {
       baseCandidates.push(String(window.BIGDATA_API_BASE).replace(/\/+$/, ""));
@@ -2046,35 +2087,58 @@ function runBigDataRiskAnalysis() {
       const endpoint = baseCandidates[i] + "/api/bigdata-risk?ticker=" + encodeURIComponent(targetCode);
       try {
         const res = await fetch(endpoint, { method: "GET", headers: { "Accept": "application/json" } });
-        if (!res.ok) continue;
-        const data = await res.json();
-        if (data && Array.isArray(data.signals) && data.signals.length > 0) {
-          return { data: data, endpoint: endpoint };
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.signals) && data.signals.length > 0) {
+            return { signals: data.signals, source: "後端 /api/bigdata-risk" };
+          }
         }
       } catch (_) {}
     }
+
+    // 2. 後端若未啟用該路由，改走公開 RSS-to-JSON 閘道即時抓取 Google News 最新財經新聞
+    const rssUrl = "https://news.google.com/rss/search?q=" + encodeURIComponent(queryKeyword + " 股市 OR 財報") + "&hl=zh-TW&gl=TW&ceid=TW:zh-Hant";
+    const proxyUrl = "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(rssUrl);
+    try {
+      const res = await fetch(proxyUrl);
+      if (res.ok) {
+        const json = await res.json();
+        if (json && Array.isArray(json.items) && json.items.length > 0) {
+          const fetchedSignals = json.items.slice(0, 3).map(function(item) {
+            return scoreHeadlineText(
+              String(item.title || "").trim(),
+              item.author || "Google News 財經即時新聞",
+              item.link,
+              "【B層即時新聞】",
+              targetCode
+            );
+          });
+          return { signals: fetchedSignals, source: "Google News 即時財經串流" };
+        }
+      }
+    } catch (_) {}
+
     return null;
   }
 
   window.syncBigDataABNow = async function() {
-    const targetCode = window.__activeBigDataCode || ((window.state && window.state.code) || "NVDA");
-    window.__activeBigDataCode = String(targetCode).trim().toUpperCase();
-    window.__liveEngineStatusText = "A + B 雙引擎同步中（掃描即時快訊 ＋ 呼叫後端 /api/bigdata-risk）...";
+    const targetCode = String(window.__activeBigDataCode || ((window.state && window.state.code) || "NVDA")).trim().toUpperCase();
+    window.__activeBigDataCode = targetCode;
+    const nowStr = new Date().toLocaleTimeString("zh-TW", { hour12: false });
+    window.__liveEngineStatusText = "⏳ [" + nowStr + "] 正在執行 A+B 即時抓取與 AI 權重重算（標的：" + targetCode + "）...";
     window.runBigDataRiskAnalysis();
 
-    const aSignals = extractLiveAppNewsSignals(window.__activeBigDataCode);
-    const bResult = await fetchBackendBigDataRisk(window.__activeBigDataCode);
+    const aSignals = extractLiveAppNewsSignals(targetCode);
+    const bResult = await fetchBackendBigDataRisk(targetCode);
+    const doneTime = new Date().toLocaleTimeString("zh-TW", { hour12: false });
 
-    if (bResult && bResult.data && Array.isArray(bResult.data.signals)) {
-      window.__liveExtraSignalsByCode = window.__liveExtraSignalsByCode || {};
-      window.__liveExtraSignalsByCode[window.__activeBigDataCode] = bResult.data.signals.slice(0, 2).concat(aSignals);
-      window.__liveEngineStatusText = "A + B 雙引擎已同步完成（已融合後端即時新聞與本機快訊加權）";
-    } else if (aSignals.length > 0) {
-      window.__liveExtraSignalsByCode = window.__liveExtraSignalsByCode || {};
-      window.__liveExtraSignalsByCode[window.__activeBigDataCode] = aSignals;
-      window.__liveEngineStatusText = "A 層即時快訊引擎已同步（已併入 " + aSignals.length + " 則最新快訊與盤面權重估算）";
+    window.__liveExtraSignalsByCode = window.__liveExtraSignalsByCode || {};
+    if (bResult && Array.isArray(bResult.signals) && bResult.signals.length > 0) {
+      window.__liveExtraSignalsByCode[targetCode] = bResult.signals.concat(aSignals);
+      window.__liveEngineStatusText = "✅ [" + doneTime + "] A+B 雙引擎同步完成：已即時抓入 " + bResult.signals.length + " 則外部新聞（" + bResult.source + "）＋ " + aSignals.length + " 則盤面快訊並重算機率";
     } else {
-      window.__liveEngineStatusText = "A + B 雙引擎已就緒（目前以 " + window.__activeBigDataCode + " 專屬深度事件庫＋即時盤面指標估算）";
+      window.__liveExtraSignalsByCode[targetCode] = aSignals;
+      window.__liveEngineStatusText = "✅ [" + doneTime + "] A 層即時引擎重算完成：已併入 " + aSignals.length + " 則盤面／快訊指標並更新機率";
     }
 
     window.runBigDataRiskAnalysis();
@@ -2232,7 +2296,7 @@ function runBigDataRiskAnalysis() {
         '    <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">',
         '      <button type="button" class="btn" onclick="loadBigDataTarget(\'NVDA\')">載入範例：NVDA 輝達</button>',
         '      <button type="button" class="btn" onclick="loadBigDataTarget((window.state && state.code) || \'2330\')">帶入目前看盤標的</button>',
-        '      <button type="button" class="btn" onclick="runBigDataRiskAnalysis()">重新執行 AI 研判</button>',
+        '      <button type="button" class="btn" onclick="syncBigDataABNow()">重新執行 AI 研判</button>',
         '    </div>',
         '  </div>',
         '  <div id="bigdataSummaryBox"></div>',
