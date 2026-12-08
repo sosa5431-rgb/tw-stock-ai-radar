@@ -118,6 +118,7 @@
   .pill.bull { border-color: var(--up); color: var(--up); }
   .pill.bear { border-color: var(--down); color: var(--down); }
   .pill.neu { border-color: var(--warn); color: var(--warn); }
+  .pill.ok { border-color: #22d3ee; color: #22d3ee; }
   .kpi-row { display: flex; flex-wrap: wrap; gap: 10px; }
   .bar-meter { height: 10px; background: var(--panel-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
   .bar-fill { height: 100%; background: var(--accent); }
@@ -169,6 +170,7 @@
         <button class="btn sm" id="wfExportBtn">4. 匯出完整報告</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <span class="pill" id="tradeDateBadge">交易日：連線中</span>
         <span class="pill" id="dataSourceBadge">資料源：準備連線...</span>
         <button class="btn sm sec" id="syncPublicBtn">更新當前</button>
         <button class="btn sm sec" id="syncAllWatchBtn">更新全自選</button>
@@ -187,12 +189,12 @@
     </div>
 
     <div class="foot-note">
-      本系統支援上市（.TW）與上櫃（.TWO）免金鑰公開資料抓取及離線量化模擬自動備援，僅供個人研究複盤使用，不構成投資建議。
+      本系統支援上市（.TW）與上櫃（.TWO）免金鑰公開資料抓取（含證交所/櫃買三大法人買賣超與本益比/殖利率），未連網時自動切換量化備援，僅供個人研究複盤使用。
     </div>
   </main>
 
 <script>
-const STORAGE_KEY = "tw_stock_ai_radar_state_v8";
+const STORAGE_KEY = "tw_stock_ai_radar_state_v9";
 const STOCKS = {
   "2330": { name: "台積電", sector: "半導體業", base: 2280, chg: 100, pct: "+4.59%", vol: "67,300", open: 2225, high: 2295, low: 2205, score: 62, signal: "高檔法人買超", pe: 23.2, pb: 8.45, yield: 0.96, eps: 98.27, gross: 66.4, opm: 58.7, npm: 51.1, roe: 36.4, marginUse: 14.2, shortRatio: 6.8, foreignPct: 67.56 },
   "2317": { name: "鴻海", sector: "電腦及週邊", base: 218.5, chg: 4.5, pct: "+2.10%", vol: "84,120", open: 214.0, high: 220.0, low: 213.5, score: 68, signal: "外資回補偏多", pe: 16.4, pb: 1.85, yield: 2.55, eps: 13.32, gross: 6.5, opm: 3.1, npm: 2.4, roe: 11.8, marginUse: 21.5, shortRatio: 9.2, foreignPct: 42.10 },
@@ -285,7 +287,7 @@ function getStock(code) {
   const clean = (code || "2330").trim().toUpperCase();
   let baseObj;
   if (STOCKS[clean]) {
-    baseObj = Object.assign({ code: clean }, STOCKS[clean]);
+    baseObj = Object.assign({ code: clean, isReal: false }, STOCKS[clean]);
   } else {
     let hash = 0;
     for (let i = 0; i < clean.length; i++) hash = (hash * 31 + clean.charCodeAt(i)) % 997;
@@ -293,6 +295,7 @@ function getStock(code) {
     const chg = Number((((hash % 11) - 4) * 1.5).toFixed(1));
     baseObj = {
       code: clean,
+      isReal: false,
       name: "台股標的 " + clean,
       sector: "上市/上櫃",
       base: base,
@@ -318,9 +321,45 @@ function getStock(code) {
   return ov ? Object.assign(baseObj, ov) : baseObj;
 }
 
+function applyPayloadToOverride(clean, data) {
+  const nextOv = {
+    isReal: true,
+    tradeDate: data.tradeDate || "",
+    updatedAt: data.updatedAt || "",
+    source: data.source || "真實公開資料",
+    base: data.base,
+    open: data.open != null ? data.open : data.base,
+    high: data.high != null ? data.high : data.base,
+    low: data.low != null ? data.low : data.base,
+    chg: data.chg != null ? data.chg : 0,
+    pct: data.pct != null ? data.pct : "0.00%",
+    vol: data.vol != null ? data.vol : "0"
+  };
+  if (data.name) nextOv.name = data.name;
+  if (Array.isArray(data.series) && data.series.length >= 10) nextOv.customSeries = data.series;
+  if (typeof data.sup === "number") nextOv.sup = data.sup;
+  if (typeof data.res === "number") nextOv.res = data.res;
+  if (typeof data.ma5 === "number") nextOv.ma5 = data.ma5;
+  if (typeof data.ma20 === "number") nextOv.ma20 = data.ma20;
+  if (typeof data.score === "number") nextOv.score = data.score;
+  if (data.signal) nextOv.signal = data.signal;
+  if (typeof data.pe === "number" && data.pe > 0) {
+    nextOv.pe = data.pe;
+    nextOv.eps = Number((data.base / data.pe).toFixed(2));
+  }
+  if (typeof data.pb === "number" && data.pb > 0) nextOv.pb = data.pb;
+  if (typeof data.yield === "number" && data.yield >= 0) nextOv.yield = data.yield;
+  if (data.valReal) nextOv.valReal = true;
+  if (data.inst) {
+    nextOv.inst = data.inst;
+    nextOv.instReal = true;
+  }
+  state.liveOverrideByCode[clean] = nextOv;
+}
+
 async function fetchWithTimeout(url, ms) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), ms || 5000);
+  const timer = setTimeout(() => ctrl.abort(), ms || 6000);
   try {
     const res = await fetch(url, { signal: ctrl.signal });
     if (!res.ok) throw new Error("HTTP " + res.status);
@@ -336,21 +375,10 @@ async function syncPublicMarketData(code) {
   if (badge) badge.textContent = "資料源：抓取公開資料中...";
   const apiBase = (window.location.port === "8765") ? "" : "http://127.0.0.1:8765";
   try {
-    const data = await fetchWithTimeout(apiBase + "/api/stock?code=" + encodeURIComponent(clean), 6500);
+    const data = await fetchWithTimeout(apiBase + "/api/stock?code=" + encodeURIComponent(clean), 7500);
     if (data && data.ok && typeof data.base === "number" && data.base > 0) {
-      const nextOv = {
-        base: data.base,
-        open: data.open != null ? data.open : data.base,
-        high: data.high != null ? data.high : data.base,
-        low: data.low != null ? data.low : data.base,
-        chg: data.chg != null ? data.chg : 0,
-        pct: data.pct != null ? data.pct : "0.00%",
-        vol: data.vol != null ? data.vol : "0"
-      };
-      if (data.name) nextOv.name = data.name;
-      if (Array.isArray(data.series) && data.series.length >= 10) nextOv.customSeries = data.series;
-      state.liveOverrideByCode[clean] = nextOv;
-      state.sourceLabel = data.source || "本機代理公開資料";
+      applyPayloadToOverride(clean, data);
+      state.sourceLabel = data.source || "真實公開資料";
       saveState();
       renderAll();
       return;
@@ -362,34 +390,23 @@ async function syncPublicMarketData(code) {
 
 async function syncWatchlistBatch() {
   const badge = document.getElementById("dataSourceBadge");
-  if (badge) badge.textContent = "資料源：批次更新自選中...";
+  if (badge) badge.textContent = "資料源：批次更新全自選中...";
   const apiBase = (window.location.port === "8765") ? "" : "http://127.0.0.1:8765";
   try {
     const query = encodeURIComponent(state.watchlist.join(","));
-    const res = await fetchWithTimeout(apiBase + "/api/batch?codes=" + query, 9000);
+    const res = await fetchWithTimeout(apiBase + "/api/batch?codes=" + query, 10000);
     let updatedCount = 0;
     if (res && res.ok && res.items) {
       Object.keys(res.items).forEach(c => {
         const d = res.items[c];
         if (d && d.ok && typeof d.base === "number" && d.base > 0) {
-          const ov = {
-            base: d.base,
-            open: d.open != null ? d.open : d.base,
-            high: d.high != null ? d.high : d.base,
-            low: d.low != null ? d.low : d.base,
-            chg: d.chg != null ? d.chg : 0,
-            pct: d.pct != null ? d.pct : "0.00%",
-            vol: d.vol != null ? d.vol : "0"
-          };
-          if (d.name) ov.name = d.name;
-          if (Array.isArray(d.series) && d.series.length >= 10) ov.customSeries = d.series;
-          state.liveOverrideByCode[c] = ov;
+          applyPayloadToOverride(c, d);
           updatedCount += 1;
         }
       });
     }
     state.sourceLabel = updatedCount > 0
-      ? "批次公開資料 (" + updatedCount + "/" + state.watchlist.length + " 檔已更新)"
+      ? "真實公開資料 (" + updatedCount + "/" + state.watchlist.length + " 檔已同步)"
       : "離線模擬引擎（批次端點未回傳）";
   } catch (_) {
     state.sourceLabel = "離線模擬引擎（批次逾時或未啟動代理）";
@@ -400,8 +417,8 @@ async function syncWatchlistBatch() {
 
 function getLevels(st) {
   return {
-    sup: Number((st.base * 0.94).toFixed(1)),
-    res: Number((st.base * 1.06).toFixed(1))
+    sup: typeof st.sup === "number" ? Number(st.sup.toFixed(1)) : Number((st.base * 0.94).toFixed(1)),
+    res: typeof st.res === "number" ? Number(st.res.toFixed(1)) : Number((st.base * 1.06).toFixed(1))
   };
 }
 
@@ -429,7 +446,7 @@ function getAlertRules(st) {
     state.alertRulesByCode[st.code] = [
       { type: "跌破支撐警示", cond: "收盤 < " + lv.sup, active: true },
       { type: "突破壓力提醒", cond: "收盤 > " + lv.res, active: true },
-      { type: "外資連賣異常", cond: "近3日合計賣超 > 5,000 張", active: true }
+      { type: "法人異常調節", cond: "三大法人單日賣超 > 3,000 張", active: true }
     ];
   }
   return state.alertRulesByCode[st.code];
@@ -466,10 +483,9 @@ function calcBacktest(st) {
 
 function getNewsItems(st) {
   return [
-    { sentiment: "bull", tag: "利多", score: "+0.82", time: "14:25", source: "經濟日報", title: st.code + " " + st.name + " 法說釋出高階產能滿載訊號，法人上修全年 EPS 預估", summary: "AI 研判：產能利用率維持高檔且毛利率優於市場共識，短線有助支撐股價挑戰前高壓力區。" },
-    { sentiment: "neu", tag: "中性", score: "+0.05", time: "13:10", source: "證交所公告", title: "《證交所》今日單一證券鉅額成交統計：" + st.name + " 列入機構換倉名單", summary: "AI 研判：屬於被動型基金與機構季底例行調倉，對中長期基本面結構無顯著多空改變。" },
-    { sentiment: "bear", tag: "利空", score: "-0.64", time: "11:42", source: "工商時報", title: "短線漲幅擴大引發高檔獲利了結，" + st.name + " 融資餘額連三日增加", summary: "AI 研判：籌碼面出現散戶融資追價跡象，若量能無法持續放大，須留意回測 20 日均線支撐。" },
-    { sentiment: "bull", tag: "利多", score: "+0.58", time: "09:35", source: "財訊快報", title: st.sector + " 供應鏈訂單能見度延伸至下季，" + st.name + " 營收年增動能延續", summary: "AI 研判：族群具備基本面保護，回檔量縮不破支撐時有利中線波段布局。" }
+    { sentiment: "bull", tag: "利多", score: "+0.82", time: "14:25", source: "經濟日報", title: st.code + " " + st.name + " 產能動能受法人關注，市場聚焦下季營運展望", summary: "AI 研判：若搭配量能溫和放大並守穩 20 日均線，有助股價維持多方結構。" },
+    { sentiment: "neu", tag: "中性", score: "+0.05", time: "13:10", source: "證交所公告", title: "《公開資訊觀測站》" + st.name + "（" + st.code + "）例行交易與機構部位調整公告", summary: "AI 研判：屬於機構例行權重調整，對中長期基本面結構無顯著多空改變。" },
+    { sentiment: "bear", tag: "利空", score: "-0.64", time: "11:42", source: "工商時報", title: "短線波動加劇引發高檔獲利了結，" + st.name + " 留意量價背離風險", summary: "AI 研判：若量能無法持續放大，須留意回測近 20 日支撐區之承接力道。" }
   ];
 }
 
@@ -487,8 +503,17 @@ function renderNav() {
 function renderTopAndQuote(st) {
   document.getElementById("activeCode").textContent = st.code;
   document.getElementById("activeName").textContent = st.name;
+
+  const dateBadge = document.getElementById("tradeDateBadge");
+  if (dateBadge) {
+    dateBadge.textContent = st.tradeDate ? ("資料日：" + st.tradeDate + (st.updatedAt ? " (" + st.updatedAt + ")" : "")) : "資料日：離線模擬";
+    dateBadge.className = "pill " + (st.isReal ? "ok" : "");
+  }
   const badge = document.getElementById("dataSourceBadge");
-  if (badge) badge.textContent = "資料源：" + state.sourceLabel;
+  if (badge) {
+    badge.textContent = "資料源：" + (st.source || state.sourceLabel);
+    badge.className = "pill " + (st.isReal ? "ok" : "");
+  }
 
   const chips = document.getElementById("quickChips");
   chips.innerHTML = state.watchlist.map(c => {
@@ -514,7 +539,7 @@ function renderTopAndQuote(st) {
     '<div class="q-item"><small>今日漲幅</small><strong class="' + upCls + '">' + st.pct + '</strong></div>' +
     '<div class="q-item"><small>成交量 (張)</small><strong>' + st.vol + '</strong></div>' +
     '<div class="q-item"><small>開盤 / 最高 / 最低</small><strong>' + st.open + ' / ' + st.high + ' / ' + st.low + '</strong></div>' +
-    '<div class="q-item"><small>AI 綜合評分</small><strong>' + st.score + ' / 100</strong></div>';
+    '<div class="q-item"><small>量化綜合評分</small><strong>' + st.score + ' / 100</strong></div>';
 
   document.getElementById("noteTitle").textContent = "盤後複盤筆記（" + st.code + " " + st.name + "）";
   const noteInput = document.getElementById("stockNoteInput");
@@ -560,7 +585,7 @@ function drawKlineCanvas(canvas, series, extra) {
     ctx.fillText((rawMax - (g / 4) * span).toFixed(1), w - padR + 6, y + 3);
   }
   if (opt.sup && opt.res) {
-    [[opt.res, "壓力", "#f87171"], [opt.sup, "支撐", "#34d399"]].forEach(pair => {
+    [[opt.res, "20日壓力", "#f87171"], [opt.sup, "20日支撐", "#34d399"]].forEach(pair => {
       const price = pair[0], lbl = pair[1], col = pair[2];
       const y = toY(price);
       ctx.save(); ctx.strokeStyle = col; ctx.setLineDash([3, 4]);
@@ -606,6 +631,8 @@ function drawKlineCanvas(canvas, series, extra) {
     const hx = Math.max(padL, Math.min(w - padR, opt.hover.x));
     const hy = Math.max(padT, Math.min(padT + plotH, opt.hover.y));
     const hoverPrice = (rawMax - ((hy - padT) / plotH) * span).toFixed(2);
+    const idxHover = Math.min(slice.length - 1, Math.max(0, Math.floor(((hx - padL) / plotW) * slice.length)));
+    const bar = slice[idxHover];
     ctx.save();
     ctx.strokeStyle = "rgba(226,232,240,0.45)";
     ctx.setLineDash([2, 2]);
@@ -613,7 +640,8 @@ function drawKlineCanvas(canvas, series, extra) {
     ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, padT + plotH); ctx.stroke();
     ctx.fillStyle = "#22d3ee";
     ctx.font = "11px sans-serif";
-    ctx.fillText("游標價位：" + hoverPrice, padL + 6, padT + plotH + 18);
+    const barInfo = bar ? ((bar.date ? bar.date + " " : "") + "開" + bar.open + " 高" + bar.high + " 低" + bar.low + " 收" + bar.close) : "";
+    ctx.fillText("游標：" + hoverPrice + (barInfo ? " ｜ " + barInfo : ""), padL + 6, padT + plotH + 18);
     ctx.restore();
   }
 }
@@ -621,7 +649,7 @@ function drawKlineCanvas(canvas, series, extra) {
 function drawBarCanvas(canvas, labels, values, title) {
   const { ctx, w, h } = setupCanvas(canvas, 200);
   const maxAbs = Math.max(1, ...values.map(v => Math.abs(v)));
-  const pad = 28, bw = Math.max(12, ((w - pad * 2) / values.length) * 0.52);
+  const pad = 28, bw = Math.max(16, ((w - pad * 2) / values.length) * 0.48);
   values.forEach((v, i) => {
     const x = pad + ((i + 0.5) / values.length) * (w - pad * 2);
     const barH = (Math.abs(v) / maxAbs) * ((h - 62) / 2), midY = h / 2 + 6;
@@ -629,8 +657,8 @@ function drawBarCanvas(canvas, labels, values, title) {
     if (v >= 0) ctx.fillRect(x - bw / 2, midY - barH, bw, barH);
     else ctx.fillRect(x - bw / 2, midY, bw, barH);
     ctx.fillStyle = "#94a3b8"; ctx.font = "10px sans-serif";
-    ctx.fillText(labels[i] || "", x - 14, h - 10);
-    ctx.fillText(String(v), x - 12, midY - (v >= 0 ? barH + 5 : -barH - 12));
+    ctx.fillText(labels[i] || "", x - 16, h - 10);
+    ctx.fillText(String(v), x - 14, midY - (v >= 0 ? barH + 5 : -barH - 12));
   });
   ctx.fillStyle = "#e2e8f0"; ctx.font = "11px sans-serif"; ctx.fillText(title || "", 12, 16);
 }
@@ -671,7 +699,24 @@ function drawEquityCanvas(canvas, st, bt) {
   });
   ctx.stroke();
   ctx.fillStyle = "#94a3b8"; ctx.font = "11px sans-serif";
-  ctx.fillText("模擬資金指數：起點 100.0 -> 最新 " + pts[pts.length - 1] + "（" + st.code + "）", 12, 16);
+  ctx.fillText("參數模擬資金曲線：起點 100.0 -> 最新 " + pts[pts.length - 1] + "（" + st.code + "）", 12, 16);
+}
+
+function getInstSeries(st) {
+  if (st.instReal && st.inst) {
+    return {
+      isReal: true,
+      labels: ["外資", "投信", "自營商", "三大合計"],
+      values: [st.inst.foreignLots, st.inst.trustLots, st.inst.dealerLots, st.inst.totalLots],
+      title: st.code + " 今日三大法人買賣超實績（張 · " + st.inst.source + "）"
+    };
+  }
+  return {
+    isReal: false,
+    labels: ["D-4", "D-3", "D-2", "D-1", "今日"],
+    values: [1200, -850, 2400, -1450, st.chg >= 0 ? 3664 : -1820],
+    title: st.code + " 法人買賣超估算（離線模擬張數）"
+  };
 }
 
 function renderView(st, series) {
@@ -689,7 +734,7 @@ function renderView(st, series) {
       '<div class="card">' +
       '<div class="card-title"><span>K 線工作台（' + st.code + ' ' + st.name + '）｜畫線數：' + drawings.length + '</span>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-      '<button class="btn sec sm" id="addSupResBtn">一鍵畫支撐(' + sup + ')/壓力(' + res + ')</button>' +
+      '<button class="btn sec sm" id="addSupResBtn">一鍵畫20日支撐(' + sup + ')/壓力(' + res + ')</button>' +
       '<button class="btn sec sm" id="toggleMaBtn">MA20：' + (state.showMa20 ? "開 ✓" : "關") + '</button>' +
       '<button class="btn sec sm" id="mHline">水平線' + (state.drawMode === "hline" ? " ✓" : "") + '</button>' +
       '<button class="btn sec sm" id="mTrend">趨勢線' + (state.drawMode === "trend" ? " ✓" : "") + '</button>' +
@@ -699,12 +744,12 @@ function renderView(st, series) {
       '<select id="rangeSel">' +
       '<option value="40" ' + (state.kRange === 40 ? "selected" : "") + '>近 40 根</option>' +
       '<option value="80" ' + (state.kRange === 80 ? "selected" : "") + '>近 80 根</option>' +
-      '<option value="90" ' + (state.kRange === 90 ? "selected" : "") + '>全部 90 根</option>' +
+      '<option value="90" ' + (state.kRange === 90 ? "selected" : "") + '>全部根數</option>' +
       '</select></div></div>' +
       '<canvas id="klineWorkCanvas" style="height:320px;"></canvas>' +
-      '<div class="draw-list">' + (drawChips || '<span style="font-size:12px;color:var(--muted);">尚無自訂畫線，可點「一鍵畫支撐/壓力」或直接點擊圖表繪製。</span>') + '</div>' +
+      '<div class="draw-list">' + (drawChips || '<span style="font-size:12px;color:var(--muted);">尚無自訂畫線，可點「一鍵畫20日支撐/壓力」或直接點擊圖表繪製。</span>') + '</div>' +
       '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--muted);">' +
-      '<span>提示：移動滑鼠可看十字游標價位；畫線會自動保存。</span>' +
+      '<span>提示：移動滑鼠可檢視當日開高低收與十字游標價位；畫線自動保存。</span>' +
       '<button class="btn sm" id="goBacktestFromKline">畫完去跑策略回測 →</button></div></div>';
 
     const c = document.getElementById("klineWorkCanvas");
@@ -732,8 +777,8 @@ function renderView(st, series) {
       btn.onclick = () => { drawings.splice(Number(btn.dataset.delD), 1); saveState(); renderView(st, series); };
     });
     document.getElementById("addSupResBtn").onclick = () => {
-      drawings.push({ type: "hline", price: sup.toFixed(1), label: "支撐" });
-      drawings.push({ type: "hline", price: res.toFixed(1), label: "壓力" });
+      drawings.push({ type: "hline", price: sup.toFixed(1), label: "20日支撐" });
+      drawings.push({ type: "hline", price: res.toFixed(1), label: "20日壓力" });
       saveState(); renderView(st, series);
     };
     document.getElementById("toggleMaBtn").onclick = () => { state.showMa20 = !state.showMa20; saveState(); redraw(); document.getElementById("toggleMaBtn").textContent = "MA20：" + (state.showMa20 ? "開 ✓" : "關"); };
@@ -750,42 +795,42 @@ function renderView(st, series) {
   }
 
   if (state.tab === "momentum") {
-    const volBars = series.slice(-6).map(d => d.vol);
-    const volLabels = ["D-5", "D-4", "D-3", "D-2", "D-1", "今日"];
+    const tail6 = series.slice(-6);
+    const volBars = tail6.map(d => d.vol);
+    const volLabels = tail6.map((d, idx) => d.date ? d.date.slice(5) : ("D-" + (5 - idx)));
+    const ma20Txt = typeof st.ma20 === "number" ? st.ma20 : (tail6.reduce((s, x) => s + x.close, 0) / tail6.length).toFixed(1);
     vc.innerHTML =
       '<div class="grid-2">' +
-      '<div class="card"><div class="card-title"><span>主力動能與近 6 日成交量（' + st.code + ' ' + st.name + '）</span><span class="pill">' + st.signal + '</span></div>' +
+      '<div class="card"><div class="card-title"><span>主力動能與近 6 日真實成交量（' + st.code + ' ' + st.name + '）</span><span class="pill">' + st.signal + '</span></div>' +
       '<canvas id="momCanvas"></canvas>' +
-      '<div class="kpi-row"><span class="pill">今日量能：<strong>' + st.vol + ' 張</strong></span><span class="pill">動能評分：<strong>' + st.score + ' / 100</strong></span><span class="pill">支撐區：<strong>' + sup + '</strong></span></div></div>' +
-      '<div class="card"><div class="card-title"><span>量價動能判讀重點</span><span class="pill">盤後觀察</span></div>' +
+      '<div class="kpi-row"><span class="pill">今日量能：<strong>' + st.vol + ' 張</strong></span><span class="pill">MA20 月線：<strong>' + ma20Txt + '</strong></span><span class="pill">20日支撐：<strong>' + sup + '</strong></span></div></div>' +
+      '<div class="card"><div class="card-title"><span>量價動能判讀重點</span><span class="pill">' + (st.isReal ? "真實數據計算" : "離線估算") + '</span></div>' +
       '<table><thead><tr><th>動能項目</th><th>判讀結論</th></tr></thead><tbody>' +
-      '<tr><td>量價配合</td><td>' + (st.chg >= 0 ? "價漲量溫和放大，短線買盤延續" : "價跌量縮整理，觀察支撐承接力") + '</td></tr>' +
-      '<tr><td>關鍵壓力位</td><td><strong>' + res + '</strong>（突破需量能配合）</td></tr>' +
-      '<tr><td>關鍵支撐位</td><td><strong>' + sup + '</strong>（守穩偏多、跌破轉防守）</td></tr>' +
-      '<tr><td>建議動作</td><td>搭配「K線工作台」畫出支撐壓力，再至「策略回測」驗證停損停利。</td></tr>' +
+      '<tr><td>量價配合</td><td>' + (st.chg >= 0 ? "收紅走揚，觀察後續量能是否續增" : "拉回整理，觀察 20 日支撐承接力") + '</td></tr>' +
+      '<tr><td>20 日區間壓力</td><td><strong>' + res + '</strong>（突破需帶量站穩）</td></tr>' +
+      '<tr><td>20 日區間支撐</td><td><strong>' + sup + '</strong>（守穩偏多、跌破轉防守）</td></tr>' +
+      '<tr><td>建議動作</td><td>搭配「K線工作台」標註支撐壓力，再至「策略回測」驗證停損停利。</td></tr>' +
       '</tbody></table></div></div>';
-    drawLineAndBarCanvas(document.getElementById("momCanvas"), volLabels, volBars, [st.score - 6, st.score - 3, st.score + 2, st.score - 4, st.score + 1, st.score], st.code + " 成交量(千張) vs 動能分數");
+    drawLineAndBarCanvas(document.getElementById("momCanvas"), volLabels, volBars, tail6.map(d => d.close), st.code + " 近6日成交量(千張) vs 收盤價走勢");
     return;
   }
 
   if (state.tab === "aijudge") {
-    const techScore = Math.min(95, Math.max(35, st.score + 4));
-    const chipScore = Math.min(95, Math.max(35, st.score - 2));
-    const fundScore = Math.min(95, Math.max(35, Math.round(55 + (st.roe - 10) * 0.8)));
-    const valScore = Math.min(95, Math.max(35, Math.round(78 - (st.pe - 12) * 1.2)));
+    const techScore = Math.min(95, Math.max(30, st.score + (st.chg >= 0 ? 4 : -2)));
+    const chipScore = st.instReal && st.inst ? (st.inst.totalLots >= 0 ? 74 : 44) : st.score;
+    const valScore = Math.min(92, Math.max(35, Math.round(78 - (st.pe - 12) * 1.1)));
     vc.innerHTML =
       '<div class="grid-2">' +
-      '<div class="card"><div class="card-title"><span>AI 多維度決策核心（' + st.code + ' ' + st.name + '）</span><span class="pill bull">綜合 ' + st.score + ' 分</span></div>' +
+      '<div class="card"><div class="card-title"><span>量化多維度決策核心（' + st.code + ' ' + st.name + '）</span><span class="pill bull">綜合 ' + st.score + ' 分</span></div>' +
       '<table><thead><tr><th>評估維度</th><th>分數</th><th>重點摘要</th></tr></thead><tbody>' +
-      '<tr><td>技術動能</td><td><strong>' + techScore + '</strong></td><td>現價 ' + st.base + '，支撐 ' + sup + '／壓力 ' + res + '</td></tr>' +
-      '<tr><td>法人籌碼</td><td><strong>' + chipScore + '</strong></td><td>外資持股 ' + st.foreignPct + '%，融資使用率 ' + st.marginUse + '%</td></tr>' +
-      '<tr><td>基本體質</td><td><strong>' + fundScore + '</strong></td><td>ROE ' + st.roe + '%，毛利率 ' + st.gross + '%，EPS ' + st.eps + '</td></tr>' +
-      '<tr><td>估值位階</td><td><strong>' + valScore + '</strong></td><td>本益比 ' + st.pe + ' 倍，殖利率 ' + st.yield + '%</td></tr>' +
+      '<tr><td>技術動能</td><td><strong>' + techScore + '</strong></td><td>現價 ' + st.base + '，20日支撐 ' + sup + '／壓力 ' + res + '</td></tr>' +
+      '<tr><td>法人籌碼</td><td><strong>' + chipScore + '</strong></td><td>' + (st.instReal && st.inst ? ("三大法人今日合計 " + st.inst.totalLots + " 張（外資 " + st.inst.foreignLots + " / 投信 " + st.inst.trustLots + "）") : ("外資持股 " + st.foreignPct + "%（離線參考）")) + '</td></tr>' +
+      '<tr><td>估值位階</td><td><strong>' + valScore + '</strong></td><td>本益比 ' + st.pe + ' 倍，淨值比 ' + st.pb + ' 倍，殖利率 ' + st.yield + '%</td></tr>' +
       '</tbody></table></div>' +
-      '<div class="card"><div class="card-title"><span>AI 執行策略建議</span><button class="btn sm" id="aiToBtBtn">前往策略回測 →</button></div>' +
+      '<div class="card"><div class="card-title"><span>盤後執行策略建議</span><button class="btn sm" id="aiToBtBtn">前往策略回測 →</button></div>' +
       '<div style="font-size:13px;line-height:1.7;">' +
-      '<p><strong>核心判讀：</strong>' + st.name + '（' + st.code + '）目前呈現「' + st.signal + '」，綜合評分 ' + st.score + '/100。</p>' +
-      '<p><strong>操作節奏：</strong>若回測支撐 <strong>' + sup + '</strong> 出現止穩訊號，可依個人風險承受度分批佈局；若向上挑戰 <strong>' + res + '</strong> 量能不足，則留意短線高檔震盪。</p>' +
+      '<p><strong>核心判讀：</strong>' + st.name + '（' + st.code + '）目前呈現「' + st.signal + '」，量化綜合評分 ' + st.score + '/100。</p>' +
+      '<p><strong>操作節奏：</strong>若回測 20 日支撐 <strong>' + sup + '</strong> 出現止穩訊號，可依個人風險承受度分批佈局；若向上挑戰 <strong>' + res + '</strong> 量能不足，則留意短線震盪。</p>' +
       '<p style="color:var(--muted);font-size:12px;">風險提醒：所有數值與回測皆為量化輔助參考，務必設定嚴格停損。</p>' +
       '</div></div></div>';
     document.getElementById("aiToBtBtn").onclick = () => { state.tab = "backtest"; saveState(); renderAll(); };
@@ -793,75 +838,43 @@ function renderView(st, series) {
   }
 
   if (state.tab === "chiprisk") {
-    const riskLevel = st.marginUse > 25 ? "偏高（留意追高槓桿）" : "可控（融資水位溫和）";
+    const inst = st.inst || { foreignLots: 0, trustLots: 0, dealerLots: 0, totalLots: 0 };
+    const instBadge = st.instReal ? '<span class="pill ok">真實三大法人日報</span>' : '<span class="pill">離線參考模式</span>';
     vc.innerHTML =
       '<div class="grid-2">' +
-      '<div class="card"><div class="card-title"><span>融資使用率與券資比趨勢（' + st.code + ' ' + st.name + '）</span><span class="pill">' + riskLevel + '</span></div>' +
+      '<div class="card"><div class="card-title"><span>三大法人買賣超分佈（' + st.code + ' ' + st.name + '）</span>' + instBadge + '</div>' +
       '<canvas id="chipRiskCanvas"></canvas>' +
-      '<div class="kpi-row"><span class="pill">融資使用率：<strong>' + st.marginUse + '%</strong></span><span class="pill">券資比：<strong>' + st.shortRatio + '%</strong></span><span class="pill">外資持股比：<strong>' + st.foreignPct + '%</strong></span></div></div>' +
-      '<div class="card"><div class="card-title"><span>三大法人連續買賣超與籌碼結構</span><span class="pill">近 5 日計量</span></div>' +
+      '<div class="kpi-row"><span class="pill">外資：<strong>' + inst.foreignLots + ' 張</strong></span><span class="pill">投信：<strong>' + inst.trustLots + ' 張</strong></span><span class="pill">自營商：<strong>' + inst.dealerLots + ' 張</strong></span></div></div>' +
+      '<div class="card"><div class="card-title"><span>三大法人與籌碼結構明細</span><span class="pill">交易日 ' + (st.tradeDate || "今日") + '</span></div>' +
       '<table><thead><tr><th>籌碼維度</th><th>最新數據</th><th>狀態判讀</th></tr></thead><tbody>' +
-      '<tr><td>外資動向</td><td class="' + (st.chg >= 0 ? "up" : "down") + '">' + (st.chg >= 0 ? "+3,664 張" : "-4,120 張") + '</td><td>' + (st.chg >= 0 ? "連續回補" : "高檔調節") + '</td></tr>' +
-      '<tr><td>投信動向</td><td class="up">+1,293 張</td><td>波段穩定承接</td></tr>' +
-      '<tr><td>自營商動向</td><td class="down">-418 張</td><td>短線避險調節</td></tr>' +
-      '<tr><td>當沖成交佔比</td><td>34.8%</td><td>短線交投活絡</td></tr>' +
-      '<tr><td>千張大戶持股</td><td>' + (st.foreignPct + 11.2).toFixed(1) + '%</td><td>籌碼集中度穩健</td></tr>' +
+      '<tr><td>外資及陸資買賣超</td><td class="' + (inst.foreignLots >= 0 ? "up" : "down") + '">' + (inst.foreignLots >= 0 ? "+" : "") + inst.foreignLots.toLocaleString() + ' 張</td><td>' + (st.instReal ? (inst.foreignLots >= 0 ? "外資買超" : "外資賣超") : "待連線更新") + '</td></tr>' +
+      '<tr><td>投信買賣超</td><td class="' + (inst.trustLots >= 0 ? "up" : "down") + '">' + (inst.trustLots >= 0 ? "+" : "") + inst.trustLots.toLocaleString() + ' 張</td><td>' + (st.instReal ? (inst.trustLots >= 0 ? "投信買超" : "投信賣超") : "待連線更新") + '</td></tr>' +
+      '<tr><td>自營商買賣超</td><td class="' + (inst.dealerLots >= 0 ? "up" : "down") + '">' + (inst.dealerLots >= 0 ? "+" : "") + inst.dealerLots.toLocaleString() + ' 張</td><td>' + (st.instReal ? "自營商避險與自行買賣合計" : "待連線更新") + '</td></tr>' +
+      '<tr><td>三大法人合計</td><td class="' + (inst.totalLots >= 0 ? "up" : "down") + '"><strong>' + (inst.totalLots >= 0 ? "+" : "") + inst.totalLots.toLocaleString() + ' 張</strong></td><td>' + (inst.totalLots >= 0 ? "法人整體站在買方" : "法人整體站在賣方") + '</td></tr>' +
       '</tbody></table></div></div>';
-    drawLineAndBarCanvas(
-      document.getElementById("chipRiskCanvas"),
-      ["W-5", "W-4", "W-3", "W-2", "W-1", "本週"],
-      [st.marginUse - 2.5, st.marginUse - 1.8, st.marginUse - 1.1, st.marginUse - 0.6, st.marginUse - 0.2, st.marginUse],
-      [st.shortRatio - 1.5, st.shortRatio - 0.8, st.shortRatio + 0.4, st.shortRatio - 0.3, st.shortRatio + 0.7, st.shortRatio],
-      st.code + " 融資使用率(柱) vs 券資比%(線)"
-    );
+    drawBarCanvas(document.getElementById("chipRiskCanvas"), ["外資", "投信", "自營商", "三大合計"], [inst.foreignLots, inst.trustLots, inst.dealerLots, inst.totalLots], st.code + " 三大法人買賣超（張）");
     return;
   }
 
-  if (state.tab === "fundamental") {
-    vc.innerHTML =
-      '<div class="grid-2">' +
-      '<div class="card"><div class="card-title"><span>月營收與年增率 YoY（' + st.code + ' ' + st.name + '）</span><span class="pill">營收動能</span></div>' +
-      '<canvas id="revCanvas"></canvas><div style="font-size:12px;color:var(--muted);">近月營收維持年增正成長，累計年增 +28.4%，基本面具備下檔支撐。</div></div>' +
-      '<div class="card"><div class="card-title"><span>本益比 / 淨值比評價位階與股利</span><span class="pill">近 5 年區間</span></div>' +
-      '<table><thead><tr><th>基本面指標</th><th>目前數值</th><th>歷史位階評估</th></tr></thead><tbody>' +
-      '<tr><td>本益比 (PE)</td><td><strong>' + st.pe + ' 倍</strong></td><td>' + (st.pe <= 18 ? "合理偏低區間" : "合理偏高區間") + '</td></tr>' +
-      '<tr><td>股價淨值比 (PB)</td><td><strong>' + st.pb + ' 倍</strong></td><td>反映 ROE ' + st.roe + '% 溢價</td></tr>' +
-      '<tr><td>現金殖利率</td><td><strong>' + st.yield + '%</strong></td><td>連續配息紀錄穩定</td></tr>' +
-      '<tr><td>外資持股比率</td><td><strong>' + st.foreignPct + '%</strong></td><td>長線機構核心配置</td></tr>' +
-      '</tbody></table></div></div>';
-    drawLineAndBarCanvas(
-      document.getElementById("revCanvas"),
-      ["06月", "07月", "08月", "09月", "10月", "11月"],
-      [2150, 2320, 2480, 2590, 2740, 2890],
-      [18.5, 22.1, 25.4, 29.0, 31.2, 34.8],
-      st.code + " 月營收規模(柱) vs 年增率%(線)"
-    );
-    return;
-  }
-
-  if (state.tab === "valuation") {
+  if (state.tab === "fundamental" || state.tab === "valuation") {
     const cheap = Number((st.base * 0.85).toFixed(1));
     const fair = Number((st.base * 0.96).toFixed(1));
     const exp = Number((st.base * 1.12).toFixed(1));
+    const valBadge = st.valReal ? '<span class="pill ok">真實證交所/櫃買估值</span>' : '<span class="pill">基礎/估算估值</span>';
     vc.innerHTML =
       '<div class="grid-2">' +
-      '<div class="card"><div class="card-title"><span>財報三率走勢（毛利率 / 營益率 / 淨利率）</span><span class="pill">EPS ' + st.eps + ' 元</span></div>' +
-      '<canvas id="marginCanvas"></canvas>' +
-      '<div class="kpi-row"><span class="pill">毛利率：<strong>' + st.gross + '%</strong></span><span class="pill">營益率：<strong>' + st.opm + '%</strong></span><span class="pill">淨利率：<strong>' + st.npm + '%</strong></span><span class="pill">ROE：<strong>' + st.roe + '%</strong></span></div></div>' +
-      '<div class="card"><div class="card-title"><span>多模型目標價區間試算</span><span class="pill">現價 ' + st.base + '</span></div>' +
-      '<table><thead><tr><th>估值模型</th><th>便宜價</th><th>合理價</th><th>昂貴價</th></tr></thead><tbody>' +
-      '<tr><td>本益比法 (PE Band)</td><td>' + (cheap * 1.02).toFixed(1) + '</td><td>' + (fair * 1.03).toFixed(1) + '</td><td>' + (exp * 1.04).toFixed(1) + '</td></tr>' +
-      '<tr><td>淨值比法 (PB Band)</td><td>' + (cheap * 0.97).toFixed(1) + '</td><td>' + (fair * 0.98).toFixed(1) + '</td><td>' + (exp * 0.96).toFixed(1) + '</td></tr>' +
-      '<tr><td>殖利率折現法</td><td>' + (cheap * 0.92).toFixed(1) + '</td><td>' + (fair * 0.93).toFixed(1) + '</td><td>' + (exp * 0.91).toFixed(1) + '</td></tr>' +
-      '<tr><td><strong>綜合中位數區間</strong></td><td class="down"><strong>' + cheap + '</strong></td><td><strong>' + fair + '</strong></td><td class="up"><strong>' + exp + '</strong></td></tr>' +
-      '</tbody></table><div style="font-size:12px;color:var(--muted);">目前現價 ' + st.base + ' 位於「' + (st.base > fair ? "合理偏高區間" : "合理偏低區間") + '」，建議搭配支撐 ' + sup + ' 分批操作。</div></div></div>';
-    drawLineAndBarCanvas(
-      document.getElementById("marginCanvas"),
-      ["25Q2", "25Q3", "25Q4", "26Q1", "26Q2", "26Q3"],
-      [st.gross - 2.1, st.gross - 1.5, st.gross - 1.1, st.gross - 0.7, st.gross - 0.3, st.gross],
-      [st.npm - 1.8, st.npm - 1.2, st.npm - 0.9, st.npm - 0.5, st.npm - 0.2, st.npm],
-      st.code + " 毛利率%(柱) vs 淨利率%(線)"
-    );
+      '<div class="card"><div class="card-title"><span>財報估值與三率指標（' + st.code + ' ' + st.name + '）</span>' + valBadge + '</div>' +
+      '<table><thead><tr><th>基本與估值指標</th><th>最新數值</th><th>資料來源與位階說明</th></tr></thead><tbody>' +
+      '<tr><td>本益比 (PE)</td><td><strong>' + st.pe + ' 倍</strong></td><td>' + (st.valReal ? "TWSE/TPEx 官方公告本益比" : "離線估算參考") + '</td></tr>' +
+      '<tr><td>股價淨值比 (PB)</td><td><strong>' + st.pb + ' 倍</strong></td><td>' + (st.valReal ? "TWSE/TPEx 官方公告淨值比" : "離線估算參考") + '</td></tr>' +
+      '<tr><td>現金殖利率</td><td><strong>' + st.yield + '%</strong></td><td>' + (st.valReal ? "TWSE/TPEx 官方公告殖利率" : "離線估算參考") + '</td></tr>' +
+      '<tr><td>推估每股盈餘 (EPS)</td><td><strong>' + st.eps + ' 元</strong></td><td>依收盤價 / 本益比推算</td></tr>' +
+      '</tbody></table></div>' +
+      '<div class="card"><div class="card-title"><span>多模型價格區間參考</span><span class="pill">現價 ' + st.base + '</span></div>' +
+      '<table><thead><tr><th>價格區間帶</th><th>低檔參考</th><th>中軸參考</th><th>高檔參考</th></tr></thead><tbody>' +
+      '<tr><td>20 日技術區間</td><td class="down">' + sup + '</td><td>' + ((sup + res) / 2).toFixed(1) + '</td><td class="up">' + res + '</td></tr>' +
+      '<tr><td>估值折溢價區間</td><td class="down"><strong>' + cheap + '</strong></td><td><strong>' + fair + '</strong></td><td class="up"><strong>' + exp + '</strong></td></tr>' +
+      '</tbody></table><div style="font-size:12px;color:var(--muted);">目前現價 ' + st.base + '，20 日支撐位為 ' + sup + '，壓力位為 ' + res + '。</div></div></div>';
     return;
   }
 
@@ -873,9 +886,9 @@ function renderView(st, series) {
     });
     vc.innerHTML =
       '<div class="grid-2">' +
-      '<div class="card"><div class="card-title"><span>新聞情緒分數時間軸（' + st.code + ' ' + st.name + '）</span><span class="pill">整體情緒：偏多 (+0.21)</span></div>' +
+      '<div class="card"><div class="card-title"><span>新聞情緒分數時間軸（' + st.code + ' ' + st.name + '）</span><span class="pill">輿情模組</span></div>' +
       '<canvas id="newsCanvas"></canvas><div style="font-size:12px;color:var(--muted);">正值代表利多輿情佔優，負值代表高檔警戒或獲利了結雜音。</div></div>' +
-      '<div class="card"><div class="card-title"><span>即時輿情與 AI 摘要判讀</span><div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+      '<div class="card"><div class="card-title"><span>盤後輿情摘要判讀</span><div style="display:flex;gap:6px;flex-wrap:wrap;">' +
       '<select id="newsFilterSel">' +
       '<option value="all" ' + (state.newsFilter === "all" ? "selected" : "") + '>全部</option>' +
       '<option value="bull" ' + (state.newsFilter === "bull" ? "selected" : "") + '>利多</option>' +
@@ -943,16 +956,11 @@ function renderView(st, series) {
       '<label>停損 %：<input id="slInput" type="number" value="' + state.stopLossPct + '" min="1" max="30" style="width:70px;" /></label>' +
       '<label>停利 %：<input id="tpInput" type="number" value="' + state.takeProfitPct + '" min="2" max="60" style="width:70px;" /></label>' +
       '<label>持有天數：<input id="hdInput" type="number" value="' + state.holdDays + '" min="1" max="60" style="width:70px;" /></label></div>' +
-      '<div class="kpi-row"><span class="pill">模擬勝率：<strong>' + bt.winRate + '%</strong></span>' +
+      '<div class="kpi-row"><span class="pill">參數勝率估算：<strong>' + bt.winRate + '%</strong></span>' +
       '<span class="pill">單筆期望值：<strong>' + (bt.expRet >= 0 ? "+" : "") + bt.expRet + '%</strong></span>' +
       '<span class="pill">最大回撤估算：<strong>-' + bt.maxDd + '%</strong></span>' +
       '<span class="pill">已標註畫線：<strong>' + drawings.length + ' 條</strong></span></div>' +
-      '<canvas id="equityCanvas" style="height:175px;"></canvas>' +
-      '<table><thead><tr><th>序號</th><th>進場日</th><th>出場日</th><th>策略訊號</th><th>損益 %</th></tr></thead><tbody>' +
-      '<tr><td>#1</td><td>2026-10-12</td><td>2026-10-24</td><td>均線多排＋量增</td><td class="up">+6.4%</td></tr>' +
-      '<tr><td>#2</td><td>2026-10-29</td><td>2026-11-05</td><td>回測支撐 (' + sup + ') 反彈</td><td class="up">+4.1%</td></tr>' +
-      '<tr><td>#3</td><td>2026-11-09</td><td>2026-11-14</td><td>風控停損上限</td><td class="down">-' + state.stopLossPct + '.0%</td></tr>' +
-      '</tbody></table></div>';
+      '<canvas id="equityCanvas" style="height:175px;"></canvas></div>';
     drawEquityCanvas(document.getElementById("equityCanvas"), st, bt);
     document.getElementById("slInput").onchange = (e) => { state.stopLossPct = Number(e.target.value) || 5; saveState(); renderView(st, series); };
     document.getElementById("tpInput").onchange = (e) => { state.takeProfitPct = Number(e.target.value) || 12; saveState(); renderView(st, series); };
@@ -968,8 +976,9 @@ function renderView(st, series) {
     const rows = filtered.map(item => {
       const itemLv = getLevels(item);
       const canRemove = state.tab === "report" && state.watchlist.length > 1;
-      return '<tr><td><strong>' + item.code + '</strong></td><td>' + item.name + '</td><td>' + item.sector + '</td><td>' + Number(item.base).toFixed(1) + '</td><td>' + item.pct + '</td>' +
-        '<td>' + item.score + '/100</td><td>' + itemLv.sup + ' / ' + itemLv.res + '</td><td>' + item.signal + '</td>' +
+      const instTxt = item.instReal && item.inst ? ((item.inst.totalLots >= 0 ? "+" : "") + item.inst.totalLots + "張") : "—";
+      return '<tr><td><strong>' + item.code + '</strong></td><td>' + item.name + '</td><td>' + Number(item.base).toFixed(1) + '</td><td>' + item.pct + '</td>' +
+        '<td>' + instTxt + '</td><td>' + item.score + '/100</td><td>' + itemLv.sup + ' / ' + itemLv.res + '</td><td>' + item.signal + '</td>' +
         '<td><button class="btn sm sec" data-act="kline" data-c="' + item.code + '">K線畫線</button> ' +
         '<button class="btn sm sec" data-act="bt" data-c="' + item.code + '">回測</button>' +
         (canRemove ? ' <button class="btn sm sec" data-act="rm" data-c="' + item.code + '">移除</button>' : "") + '</td></tr>';
@@ -988,9 +997,9 @@ function renderView(st, series) {
       '<option value="watch" ' + (state.scanFilter === "watch" ? "selected" : "") + '>震盪留意 &lt; 60</option>' +
       '</select>' +
       '<button class="btn sm sec" id="toggleSortBtn">評分排序：' + (state.sortByScoreDesc ? "高到低 ↓" : "預設") + '</button>' +
-      '<button class="btn sm" id="batchSyncBtn">批次更新自選</button>' +
+      '<button class="btn sm" id="batchSyncBtn">批次更新全自選</button>' +
       '<span class="pill">顯示 ' + filtered.length + ' 檔</span></div></div>' +
-      '<table><thead><tr><th>代號</th><th>名稱</th><th>族群</th><th>收盤</th><th>漲幅</th><th>AI評分</th><th>支撐/壓力</th><th>主力語意</th><th>快捷動作</th></tr></thead>' +
+      '<table><thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲幅</th><th>三大法人</th><th>量化評分</th><th>20日支撐/壓力</th><th>主力語意</th><th>快捷動作</th></tr></thead>' +
       '<tbody>' + (rows || '<tr><td colspan="9">目前篩選條件下無符合標的</td></tr>') + '</tbody></table></div>';
     document.getElementById("scanFilterSel").onchange = (e) => { state.scanFilter = e.target.value; saveState(); renderView(st, series); };
     document.getElementById("toggleSortBtn").onclick = () => { state.sortByScoreDesc = !state.sortByScoreDesc; saveState(); renderView(st, series); };
@@ -1009,41 +1018,47 @@ function renderView(st, series) {
     return;
   }
 
-  const bullPct = Math.min(82, Math.max(35, st.score)), bearPct = 100 - bullPct;
+  const bullPct = Math.min(82, Math.max(30, st.score)), bearPct = 100 - bullPct;
   const activeTabObj = TABS.find(t => t.id === state.tab) || TABS[0];
+  const instChartData = getInstSeries(st);
   vc.innerHTML =
     '<div class="grid-2">' +
-    '<div class="card"><div class="card-title"><span>01 主 K 線與支撐壓力（' + st.code + ' ' + st.name + '）</span><span class="pill">' + activeTabObj.label + '</span></div>' +
+    '<div class="card"><div class="card-title"><span>01 主 K 線與 20 日支撐壓力（' + st.code + ' ' + st.name + '）</span><span class="pill">' + activeTabObj.label + '</span></div>' +
     '<canvas id="mainChart"></canvas>' +
     '<div style="display:flex;gap:14px;font-size:12px;color:var(--muted);flex-wrap:wrap;">' +
-    '<span>支撐參考：<strong>' + sup + '</strong></span><span>壓力參考：<strong>' + res + '</strong></span><span>主力語意：<strong>' + st.signal + '</strong></span></div></div>' +
-    '<div class="card"><div class="card-title"><span>02 法人籌碼與多空能量決策核心</span><span class="pill">AI 評分 ' + st.score + '/100</span></div>' +
+    '<span>20日支撐：<strong>' + sup + '</strong></span><span>20日壓力：<strong>' + res + '</strong></span><span>判讀語意：<strong>' + st.signal + '</strong></span></div></div>' +
+    '<div class="card"><div class="card-title"><span>02 法人籌碼與多空能量決策核心</span><span class="pill ' + (instChartData.isReal ? "ok" : "") + '">' + (instChartData.isReal ? "真實三大法人" : "離線估算") + '</span></div>' +
     '<canvas id="barChart"></canvas>' +
     '<div style="font-size:12px;"><div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span class="up">多方能量 ' + bullPct + '%</span><span class="down">空方能量 ' + bearPct + '%</span></div>' +
     '<div class="bar-meter"><div class="bar-fill" style="width:' + bullPct + '%;"></div></div></div>' +
-    '<div style="font-size:12px;color:var(--muted);">PE ' + st.pe + ' 倍 · 殖利率 ' + st.yield + '% · 融資使用率 ' + st.marginUse + '% · 建議守穩支撐 ' + sup + ' 再行加碼。</div></div></div>';
+    '<div style="font-size:12px;color:var(--muted);">PE ' + st.pe + ' 倍 · PB ' + st.pb + ' 倍 · 殖利率 ' + st.yield + '% · 建議守穩 20 日支撐 ' + sup + ' 再行加碼。</div></div></div>';
   drawKlineCanvas(document.getElementById("mainChart"), series, { range: 70, drawings: drawings, sup: sup, res: res, showMa20: state.showMa20 });
-  drawBarCanvas(document.getElementById("barChart"), ["D-4", "D-3", "D-2", "D-1", "今日"], [1200, -850, 2400, -1450, st.chg >= 0 ? 3664 : -1820], st.code + " 法人買賣超模擬（張）");
+  drawBarCanvas(document.getElementById("barChart"), instChartData.labels, instChartData.values, instChartData.title);
 }
 
 function exportFullHtmlReport(st) {
   const bt = calcBacktest(st), lv = getLevels(st), pos = getPosition(st), drawings = getDrawings(st.code);
   const noteTxt = (state.notesByCode[st.code] || "").trim() || "（尚未填寫盤後觀察筆記）";
+  const instTxt = st.instReal && st.inst
+    ? ("外資 " + st.inst.foreignLots + " 張｜投信 " + st.inst.trustLots + " 張｜自營商 " + st.inst.dealerLots + " 張｜三大法人合計 " + st.inst.totalLots + " 張")
+    : "離線模擬狀態（尚未連線取得三大法人日報）";
   const watchRows = state.watchlist.map(c => {
     const w = getStock(c), wLv = getLevels(w);
-    return "<tr><td>" + w.code + "</td><td>" + w.name + "</td><td>" + w.base + "</td><td>" + w.pct + "</td><td>" + w.score + "/100</td><td>" + wLv.sup + " / " + wLv.res + "</td><td>" + w.signal + "</td></tr>";
+    const wInst = w.instReal && w.inst ? (w.inst.totalLots + "張") : "—";
+    return "<tr><td>" + w.code + "</td><td>" + w.name + "</td><td>" + w.base + "</td><td>" + w.pct + "</td><td>" + wInst + "</td><td>" + w.score + "/100</td><td>" + wLv.sup + " / " + wLv.res + "</td><td>" + w.signal + "</td></tr>";
   }).join("");
   const drawText = drawings.length ? drawings.map(d => d.type === "hline" ? ((d.label || "水平線") + ": " + d.price) : "趨勢線").join("；") : "尚無自訂畫線";
   const htmlDoc = "<!DOCTYPE html><html lang=\"zh-Hant\"><head><meta charset=\"UTF-8\" /><title>" + st.code + " " + st.name + " 盤後報告</title><style>body{font-family:\"Microsoft JhengHei\",sans-serif;padding:24px;color:#0f172a;line-height:1.6;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;}.note{background:#f8fafc;border-left:4px solid #4f46e5;padding:10px 14px;margin:12px 0;}</style></head><body>" +
     "<h2>台股 AI 儀表板 — 盤後完整複盤報告（" + st.code + " " + st.name + "）</h2>" +
-    "<p><strong>資料來源：</strong>" + state.sourceLabel + "｜<strong>收盤價：</strong>" + st.base + "（" + st.pct + "）｜<strong>AI 綜合評分：</strong>" + st.score + "/100｜<strong>支撐/壓力：</strong>" + lv.sup + " / " + lv.res + "</p>" +
+    "<p><strong>資料交易日：</strong>" + (st.tradeDate || "今日") + "｜<strong>資料來源：</strong>" + (st.source || state.sourceLabel) + "</p>" +
+    "<p><strong>收盤價：</strong>" + st.base + "（" + st.pct + "）｜<strong>量化綜合評分：</strong>" + st.score + "/100｜<strong>20日支撐/壓力：</strong>" + lv.sup + " / " + lv.res + "</p>" +
     "<div class=\"note\"><strong>盤後複盤筆記：</strong><br/>" + noteTxt.replace(/</g, "&lt;").replace(/\n/g, "<br/>") + "</div>" +
-    "<p><strong>基本與估值：</strong>本益比 " + st.pe + " 倍｜淨值比 " + st.pb + " 倍｜殖利率 " + st.yield + "%｜毛利率 " + st.gross + "%｜EPS " + st.eps + " 元</p>" +
-    "<p><strong>籌碼與融資券：</strong>融資使用率 " + st.marginUse + "%｜券資比 " + st.shortRatio + "%｜外資持股 " + st.foreignPct + "%</p>" +
+    "<p><strong>三大法人買賣超：</strong>" + instTxt + "</p>" +
+    "<p><strong>基本與估值：</strong>本益比 " + st.pe + " 倍｜淨值比 " + st.pb + " 倍｜殖利率 " + st.yield + "%｜推估 EPS " + st.eps + " 元</p>" +
     "<p><strong>持倉監控設定：</strong>成本 " + pos.cost + "（" + pos.lots + " 張）｜停損價 " + pos.stopPrice + "｜停利價 " + pos.targetPrice + "</p>" +
     "<p><strong>K線標註紀錄：</strong>" + drawText + "</p>" +
-    "<p><strong>策略回測摘要：</strong>停損 " + state.stopLossPct + "% / 停利 " + state.takeProfitPct + "% / 持有 " + state.holdDays + " 天｜勝率 " + bt.winRate + "%｜期望值 " + bt.expRet + "%｜最大回撤 -" + bt.maxDd + "%</p>" +
-    "<h3>自選股盤後掃描清單</h3><table><thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲幅</th><th>AI評分</th><th>支撐/壓力</th><th>主力語意</th></tr></thead><tbody>" + watchRows + "</tbody></table></body></html>";
+    "<p><strong>策略回測摘要：</strong>停損 " + state.stopLossPct + "% / 停利 " + state.takeProfitPct + "% / 持有 " + state.holdDays + " 天｜勝率估算 " + bt.winRate + "%｜期望值 " + bt.expRet + "%｜最大回撤 -" + bt.maxDd + "%</p>" +
+    "<h3>自選股盤後掃描清單</h3><table><thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲幅</th><th>三大法人</th><th>量化評分</th><th>20日支撐/壓力</th><th>主力語意</th></tr></thead><tbody>" + watchRows + "</tbody></table></body></html>";
   const blob = new Blob([htmlDoc], { type: "text/html;charset=utf-8;" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = st.code + "_afterhours_full_report.html"; a.click();
 }
@@ -1079,16 +1094,17 @@ document.getElementById("cycleThemeBtn").onclick = () => {
 };
 document.getElementById("exportCsvBtn").onclick = () => {
   const st = getStock(state.code);
-  const rows = genSeries(st, 30).map(d => st.code + "," + (d.idx + 1) + "," + d.open + "," + d.high + "," + d.low + "," + d.close + "," + d.vol);
-  const blob = new Blob(["code,day,open,high,low,close,vol\n" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const rows = genSeries(st, 30).map((d, idx) => st.code + "," + (d.date || ("day_" + (idx + 1))) + "," + d.open + "," + d.high + "," + d.low + "," + d.close + "," + d.vol);
+  const blob = new Blob(["code,date,open,high,low,close,vol\n" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = st.code + "_radar_series.csv"; a.click();
 };
 document.getElementById("exportHtmlBtn").onclick = () => exportFullHtmlReport(getStock(state.code));
 
 window.onresize = () => renderAll();
 renderAll();
-// 開機自動向本機代理同步當前標的與自選股公開資料
-setTimeout(() => { syncPublicMarketData(state.code); }, 250);
+// 開機自動向本機代理同步當前標的與全自選股公開資料
+setTimeout(() => { syncPublicMarketData(state.code); }, 200);
+setTimeout(() => { syncWatchlistBatch(); }, 900);
 </script>
 </body>
 </html>
