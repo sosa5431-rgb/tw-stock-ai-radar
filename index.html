@@ -442,58 +442,25 @@ async function syncPublicMarketData(code, force) {
 
 async function syncWatchlistBatch(force) {
   const badge = document.getElementById("dataSourceBadge");
-  if (badge) badge.textContent = "資料源：批次更新全自選中...";
-  try {
-    const query = encodeURIComponent(state.watchlist.join(","));
-    const q = force ? "&force=1" : "";
-    const res = await fetchWithTimeout(getApiBase() + "/api/batch?codes=" + query + q, 25000);
-    let updatedCount = 0;
-    if (res && res.ok && res.items) {
-      Object.keys(res.items).forEach(c => {
-        const d = res.items[c];
-        if (d && d.ok && typeof d.base === "number" && d.base > 0) {
-          applyPayloadToOverride(c, d);
-          updatedCount += 1;
-        }
-      });
-    }
-    if (Array.isArray(state.watchlist) && state.watchlist.length > 0 && updatedCount < state.watchlist.length) {
-      const qSingle = force ? "&force=1" : "";
-      for (const code of state.watchlist) {
-        try {
-          const d = await fetchWithTimeout(getApiBase() + "/api/stock?code=" + encodeURIComponent(code) + qSingle, 12000);
-          if (d && d.ok && typeof d.base === "number" && d.base > 0) {
-            applyPayloadToOverride(code, d);
-            updatedCount += 1;
-          }
-        } catch (__) {}
+  if (badge) badge.textContent = "資料源：同步公開資料中...";
+  let okCount = 0;
+  const list = Array.isArray(state.watchlist) ? state.watchlist : [];
+  const qSingle = force ? "&force=1" : "";
+  for (const code of list) {
+    try {
+      const d = await fetchWithTimeout(getApiBase() + "/api/stock?code=" + encodeURIComponent(code) + qSingle, 12000);
+      if (d && d.ok && typeof d.base === "number" && d.base > 0) {
+        applyPayloadToOverride(code, d);
+        okCount += 1;
       }
-    }
-    state.sourceLabel = updatedCount > 0
-      ? "已同步公開資料 (" + updatedCount + "/" + state.watchlist.length + " 檔已同步)"
-      : "尚未連線後端服務（請確認 server.py 已啟動）";
-  } catch (_) {
-    let fallbackCount = 0;
-    if (Array.isArray(state.watchlist) && state.watchlist.length > 0) {
-      const qSingle = force ? "&force=1" : "";
-      for (const code of state.watchlist) {
-        try {
-          const d = await fetchWithTimeout(getApiBase() + "/api/stock?code=" + encodeURIComponent(code) + qSingle, 12000);
-          if (d && d.ok && typeof d.base === "number" && d.base > 0) {
-            applyPayloadToOverride(code, d);
-            fallbackCount += 1;
-          }
-        } catch (__) {}
-      }
-    }
-    state.sourceLabel = fallbackCount > 0
-      ? "已同步公開資料 (" + fallbackCount + "/" + state.watchlist.length + " 檔已同步)"
-      : "尚未連線後端服務（請確認 server.py 已啟動）";
+    } catch (_) {}
   }
+  state.sourceLabel = okCount > 0
+    ? "已同步公開資料 (" + okCount + "/" + list.length + " 檔已同步)"
+    : "尚未連線後端服務（請確認 server.py 已啟動）";
   saveState();
   renderAll();
 }
-
 async function syncStockNews(st, force) {
   const key = st.code;
   try {
