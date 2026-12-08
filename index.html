@@ -1210,7 +1210,7 @@ document.getElementById("analyzeBtn").onclick = () => {
     if (badge) badge.textContent = "資料源：批次更新全自選中...";
     let updatedCount = 0;
     try {
-      const query = encodeURIComponent(state.watchlist.join(","));
+      const query = encodeURIComponent((state.watchlist || []).join(","));
       const q = force ? "&force=1" : "";
       const res = await fetchWithTimeout(getApiBase() + "/api/batch?codes=" + query + q, 25000);
       if (res && res.ok && res.items) {
