@@ -318,83 +318,30 @@ async function syncPublicMarketData(code) {
   const badge = document.getElementById("dataSourceBadge");
   if (badge) badge.textContent = "資料源：抓取公開資料中...";
 
-  // 1. 嘗試 Yahoo Finance 公開圖表端點（免金鑰）
+  const apiBase = (window.location.port === "8765") ? "" : "http://127.0.0.1:8765";
   try {
-    const yData = await fetchWithTimeout(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(clean)}.TW?range=3mo&interval=1d`);
-    const result = yData?.chart?.result?.[0];
-    const q = result?.indicators?.quote?.[0];
-    if (result && q && Array.isArray(q.close) && q.close.length > 0) {
-      const series = [];
-      for (let i = 0; i < q.close.length; i++) {
-        const c = q.close[i], o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], v = q.volume?.[i];
-        if (c != null && o != null && h != null && l != null) {
-          series.push({
-            idx: series.length,
-            open: Number(o.toFixed(2)),
-            high: Number(h.toFixed(2)),
-            low: Number(l.toFixed(2)),
-            close: Number(c.toFixed(2)),
-            vol: Math.round((v || 0) / 1000)
-          });
-        }
-      }
-      if (series.length > 0) {
-        const last = series[series.length - 1];
-        const prev = series.length > 1 ? series[series.length - 2] : last;
-        const chg = Number((last.close - prev.close).toFixed(2));
-        const pctVal = prev.close ? ((chg / prev.close) * 100).toFixed(2) : "0.00";
-        state.liveOverrideByCode[clean] = {
-          base: last.close,
-          open: last.open,
-          high: last.high,
-          low: last.low,
-          chg,
-          pct: `${chg >= 0 ? "+" : ""}${pctVal}%`,
-          vol: last.vol.toLocaleString(),
-          customSeries: series
-        };
-        state.sourceLabel = "Yahoo Finance 公開日K";
-        saveState();
-        renderAll();
-        return;
-      }
+    const data = await fetchWithTimeout(`${apiBase}/api/stock?code=${encodeURIComponent(clean)}`, 6000);
+    if (data && data.ok && typeof data.base === "number" && data.base > 0) {
+      const nextOv = {
+        base: data.base,
+        open: data.open ?? data.base,
+        high: data.high ?? data.base,
+        low: data.low ?? data.base,
+        chg: data.chg ?? 0,
+        pct: data.pct ?? "0.00%",
+        vol: data.vol ?? "0"
+      };
+      if (data.name) nextOv.name = data.name;
+      if (Array.isArray(data.series) && data.series.length >= 10) nextOv.customSeries = data.series;
+      state.liveOverrideByCode[clean] = nextOv;
+      state.sourceLabel = data.source || "Python本機代理公開資料";
+      saveState();
+      renderAll();
+      return;
     }
   } catch (_) {}
 
-  // 2. 嘗試 TWSE 證交所盤後公開資料（免金鑰）
-  try {
-    const twseList = await fetchWithTimeout("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL");
-    const row = Array.isArray(twseList) ? twseList.find(r => String(r.Code || "").trim() === clean) : null;
-    if (row) {
-      const close = Number(String(row.ClosingPrice || "0").replace(/,/g, ""));
-      const open = Number(String(row.OpeningPrice || close).replace(/,/g, ""));
-      const high = Number(String(row.HighestPrice || close).replace(/,/g, ""));
-      const low = Number(String(row.LowestPrice || close).replace(/,/g, ""));
-      const chg = Number(String(row.Change || "0").replace(/,/g, ""));
-      const lots = Math.round(Number(String(row.TradeVolume || "0").replace(/,/g, "")) / 1000);
-      if (close > 0) {
-        const prevClose = close - chg;
-        const pctVal = prevClose > 0 ? ((chg / prevClose) * 100).toFixed(2) : "0.00";
-        state.liveOverrideByCode[clean] = {
-          name: row.Name || clean,
-          base: close,
-          open,
-          high,
-          low,
-          chg,
-          pct: `${chg >= 0 ? "+" : ""}${pctVal}%`,
-          vol: lots.toLocaleString()
-        };
-        state.sourceLabel = "TWSE 證交所盤後公開資料";
-        saveState();
-        renderAll();
-        return;
-      }
-    }
-  } catch (_) {}
-
-  // 3. 自動退回離線量化模擬引擎
-  state.sourceLabel = "離線模擬引擎（公開端點逾時或受限）";
+  state.sourceLabel = "離線模擬引擎（未啟動代理或端點逾時）";
   renderAll();
 }
 
