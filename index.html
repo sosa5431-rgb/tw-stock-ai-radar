@@ -1876,5 +1876,225 @@ function runBigDataRiskAnalysis() {
   });
 })();
 </script>
+<script>
+(function initBigDataABEngine() {
+  const RISK_LEXICON = [
+    { kw: "管制", score: -12, level: "high", label: "高（政策與管制動態）" },
+    { kw: "出口", score: -12, level: "high", label: "高（貿易與出口合規）" },
+    { kw: "聽證", score: -14, level: "high", label: "中高（國會與官方公開資訊）" },
+    { kw: "調查", score: -12, level: "high", label: "高（監管與合規調查）" },
+    { kw: "重挫", score: -12, level: "high", label: "高（市場價格與波動數據）" },
+    { kw: "下修", score: -10, level: "high", label: "高（財測與機構預估）" },
+    { kw: "良率", score: -10, level: "mid", label: "中（供應鏈多方說法）" },
+    { kw: "延遲", score: -10, level: "mid", label: "中（交付排程追蹤）" },
+    { kw: "傳聞", score: -9, level: "low", label: "低（市場傳聞／耳語）" },
+    { kw: "據傳", score: -8, level: "low", label: "低（未經證實傳聞）" },
+    { kw: "小道", score: -9, level: "low", label: "低（市場小道消息）" }
+  ];
+
+  const BULL_LEXICON = [
+    { kw: "創高", score: 12, level: "high", label: "高（市場價格數據）" },
+    { kw: "財報", score: 12, level: "high", label: "高（公司財報公告）" },
+    { kw: "營收", score: 11, level: "high", label: "高（營收與營運數據）" },
+    { kw: "資本支出", score: 12, level: "high", label: "高（產業資本支出數據）" },
+    { kw: "擴產", score: 10, level: "mid", label: "中（產能與供應鏈動態）" },
+    { kw: "買超", 9, level: "mid", label: "中（籌碼與法人動向）" }
+  ];
+
+  function extractLiveAppNewsSignals(targetCode) {
+    const out = [];
+    const newsArr = Array.isArray(window.state && window.state.news) ? window.state.news : [];
+    const codeUpper = String(targetCode || "").toUpperCase();
+
+    const matchedNews = newsArr.filter(function(n) {
+      const text = JSON.stringify(n || "");
+      return !codeUpper || text.toUpperCase().includes(codeUpper) || out.length < 2;
+    }).slice(0, 3);
+
+    matchedNews.forEach(function(n, i) {
+      const title = (n && (n.title || n.headline || n.summary)) || ("即時快訊 #" + (i + 1));
+      let score = 0;
+      let credLevel = "mid";
+      let credText = "中（App 即時新聞快訊）";
+      let channel = "新聞訊息";
+
+      if (/聽證|國會|制裁|管制|主權|治理|外交|政策/.test(title)) {
+        channel = "特殊社會相關產業消息";
+      } else if (/傳聞|據傳|小道|消息人士|爆料/.test(title)) {
+        channel = "小道消息";
+      } else if (/財報|營收|EPS|毛利|資本支出|法人|外資|投信/.test(title)) {
+        channel = "財經訊息";
+      }
+
+      RISK_LEXICON.concat(BULL_LEXICON).forEach(function(item) {
+        if (title.includes(item.kw)) {
+          score += item.score;
+          credLevel = item.level;
+          credText = item.label;
+        }
+      });
+
+      if (score === 0) {
+        score = channel === "小道消息" ? -6 : 4;
+      }
+      score = Math.max(-20, Math.min(20, score));
+
+      const urls = [];
+      if (n && n.url && /^https?:\/\//i.test(n.url)) urls.push(n.url);
+
+      out.push({
+        channel: channel,
+        title: title,
+        stance: score > 0 ? "看漲支撐" : (score < -10 ? "看跌壓制" : "警戒觀察"),
+        credibility: credText,
+        credibilityLevel: credLevel,
+        impactScore: (score > 0 ? "+" : "") + score,
+        critique: "【A層・即時快訊與盤面引擎】由 App 既有快訊與關鍵字風險詞庫自動判讀「" + title + "」，交叉檢視該事件對股價估值、產業供需與潛在外部風險的實質影響。",
+        sourceLabel: (n && n.source) || "App 即時新聞快訊引擎",
+        keyUrls: urls.slice(0, 3)
+      });
+    });
+
+    return out;
+  }
+
+  async function fetchBackendBigDataRisk(targetCode) {
+    const baseCandidates = [];
+    if (window.BIGDATA_API_BASE) {
+      baseCandidates.push(String(window.BIGDATA_API_BASE).replace(/\/+$/, ""));
+    }
+    if (window.location && /^https?:\/\//i.test(window.location.origin)) {
+      baseCandidates.push(window.location.origin);
+    }
+
+    for (let i = 0; i < baseCandidates.length; i++) {
+      const endpoint = baseCandidates[i] + "/api/bigdata-risk?ticker=" + encodeURIComponent(targetCode);
+      try {
+        const res = await fetch(endpoint, { method: "GET", headers: { "Accept": "application/json" } });
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (data && Array.isArray(data.signals) && data.signals.length > 0) {
+          return { data: data, endpoint: endpoint };
+        }
+      } catch (_) {
+        // 忽略連線失敗，自動退回 A 層即時運算
+      }
+    }
+    return null;
+  }
+
+  window.syncBigDataABNow = async function() {
+    const statusEl = document.getElementById("bigdataEngineStatus");
+    const targetCode = window.__activeBigDataCode || ((window.state && window.state.code) || "NVDA");
+
+    if (statusEl) {
+      statusEl.textContent = "同步引擎執行中（A 層即時快訊 ＋ B 層後端新聞端點）...";
+    }
+
+    const aSignals = extractLiveAppNewsSignals(targetCode);
+    const bResult = await fetchBackendBigDataRisk(targetCode);
+
+    if (bResult && bResult.data && Array.isArray(bResult.data.signals)) {
+      window.__liveSyncedSignals = bResult.data.signals.concat(aSignals).slice(0, 6);
+      window.__liveEngineMode = "A + B 雙引擎已同步（來源：" + bResult.endpoint + "）";
+    } else if (aSignals.length > 0) {
+      window.__liveSyncedSignals = aSignals;
+      window.__liveEngineMode = "A 層即時快訊引擎已啟用（B 層後端端點未連線，已自動以本機快訊與盤面權重估算）";
+    } else {
+      window.__liveSyncedSignals = null;
+      window.__liveEngineMode = "A + B 雙引擎就緒（目前使用結構化深度評筆基準＋盤面權重估算）";
+    }
+
+    if (statusEl) {
+      statusEl.textContent = window.__liveEngineMode;
+    }
+    if (typeof window.runBigDataRiskAnalysis === "function") {
+      window.runBigDataRiskAnalysis();
+    }
+  };
+
+  function injectABControls() {
+    const sec = document.getElementById("view-bigdata");
+    if (!sec || document.getElementById("bigdataABToolbar")) return;
+
+    const toolbar = document.createElement("div");
+    toolbar.id = "bigdataABToolbar";
+    toolbar.style.cssText = "display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; padding:10px 12px; border-radius:10px; background:rgba(30,41,59,0.55); border:1px solid rgba(148,163,184,0.22);";
+    toolbar.innerHTML = [
+      '<div id="bigdataEngineStatus" style="font-size:12px; opacity:0.9;">A + B 雙引擎就緒：即時快訊關鍵字加權 ＋ 後端新聞端點融合</div>',
+      '<button type="button" class="btn" onclick="syncBigDataABNow()">立即執行 A+B 即時抓取與 AI 估算</button>'
+    ].join("");
+
+    const summaryBox = document.getElementById("bigdataSummaryBox");
+    if (summaryBox && summaryBox.parentNode) {
+      summaryBox.parentNode.insertBefore(toolbar, summaryBox);
+    }
+  }
+
+  const origRun = window.runBigDataRiskAnalysis;
+  if (typeof origRun === "function") {
+    window.runBigDataRiskAnalysis = function() {
+      injectABControls();
+      origRun.apply(this, arguments);
+      if (Array.isArray(window.__liveSyncedSignals) && window.__liveSyncedSignals.length > 0) {
+        const evBox = document.getElementById("bigdataEventsBox");
+        const box = document.getElementById("bigdataSummaryBox");
+        const targetCode = window.__activeBigDataCode || "NVDA";
+        const merged = window.__liveSyncedSignals.slice(0, 6);
+
+        let posRaw = 0, negRaw = 0, weightedNet = 0;
+        merged.forEach(function(s) {
+          const val = parseFloat(s.impactScore) || 0;
+          const mult = s.credibilityLevel === "high" ? 1.0 : (s.credibilityLevel === "low" ? 0.55 : 0.8);
+          if (val >= 0) posRaw += val; else negRaw += val;
+          weightedNet += val * mult;
+        });
+
+        const netShift = Math.round(weightedNet * 0.8);
+        const upProb = Math.max(15, Math.min(80, Math.round(48 + netShift)));
+        const downProb = Math.max(15, Math.min(80, Math.round(34 - netShift * 0.85)));
+        const sideProb = Math.max(5, 100 - upProb - downProb);
+        const riskScore = Math.max(20, Math.min(95, Math.round(58 - weightedNet * 0.75)));
+
+        if (box) {
+          const cards = box.querySelectorAll("div[style*='font-size:24px']");
+          if (cards.length >= 4) {
+            cards[0].textContent = upProb + "%";
+            cards[1].textContent = downProb + "%";
+            cards[2].textContent = sideProb + "%";
+            cards[3].textContent = riskScore + " / 100";
+          }
+        }
+
+        if (evBox) {
+          evBox.innerHTML = '<h3 style="margin:0 0 10px 0; font-size:16px;">A+B 即時新聞與多維度事件評筆（' + targetCode + '）</h3>' + merged.map(function(sig, idx) {
+            const lv = String(sig.credibilityLevel || "").toLowerCase();
+            const credColor = (lv === "high" || /高|中以上/.test(sig.credibility || ""))
+              ? "#ef4444"
+              : ((lv === "low" || /低|中以下/.test(sig.credibility || "")) ? "#22c55e" : "#f8fafc");
+            const urls = Array.isArray(sig.keyUrls) ? sig.keyUrls.slice(0, 3) : [];
+            const linksHtml = urls.map(function(u, uIdx) {
+              return '<div style="margin-top:4px;"><a href="' + u + '" target="_blank" rel="noopener noreferrer" style="color:#60a5fa; text-decoration:underline; word-break:break-all;">[' + (uIdx + 1) + '] ' + u + '</a></div>';
+            }).join("");
+
+            return [
+              '<div style="padding:14px; border-radius:10px; border:1px solid rgba(148,163,184,0.25); margin-bottom:12px;">',
+              '  <div style="font-size:15px; font-weight:700; margin-bottom:4px;">#' + (idx + 1) + ' [' + sig.channel + '] ' + sig.title + '</div>',
+              '  <div style="font-size:12px; margin-bottom:8px; opacity:0.95;">方向：<strong>' + sig.stance + '</strong> ｜ 權重影響：<strong>' + sig.impactScore + '</strong> ｜ 可信度：<span style="color:' + credColor + '; font-weight:700;">' + sig.credibility + '</span></div>',
+              '  <div style="font-size:13px; line-height:1.7;">' + sig.critique + '</div>',
+              (linksHtml ? '<div style="margin-top:8px; padding-top:6px; border-top:1px dashed rgba(148,163,184,0.2); font-size:12px;">來源依據（' + (sig.sourceLabel || '即時來源') + '・至多3則）：' + linksHtml + '</div>' : ''),
+              '</div>'
+            ].join("\n");
+          }).join("\n");
+        }
+      }
+    };
+  }
+
+  document.addEventListener("DOMContentLoaded", function() {
+    injectABControls();
+  });
+})();
+</script>
 </body>
 </html>
