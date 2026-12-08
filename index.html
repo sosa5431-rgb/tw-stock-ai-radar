@@ -2023,48 +2023,90 @@ function runBigDataRiskAnalysis() {
     };
   }
 
+  function parseGoogleRssXml(xmlText, targetCode) {
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlText, "text/xml");
+      const items = Array.from(doc.querySelectorAll("item")).slice(0, 3);
+      return items.map(function(it) {
+        const title = (it.querySelector("title") && it.querySelector("title").textContent || "").trim();
+        const link = (it.querySelector("link") && it.querySelector("link").textContent || "").trim();
+        const src = (it.querySelector("source") && it.querySelector("source").textContent || "Google News 財經新聞").trim();
+        return scoreHeadlineText(title, src, link, "【B層即時新聞】", targetCode);
+      }).filter(function(s) { return s.title && s.title !== "【B層即時新聞】"; });
+    } catch (_) {
+      return [];
+    }
+  }
+
   function extractLiveAppNewsSignals(targetCode) {
     const out = [];
-    const newsArr = Array.isArray(window.state && window.state.news) ? window.state.news : [];
     const codeUpper = String(targetCode || "").toUpperCase();
     const baseProfile = BIGDATA_PROFILES[codeUpper];
     const targetName = baseProfile ? baseProfile.name.split(" ")[0] : "";
 
+    // 1. 優先讀取 window.state.news
+    const newsArr = Array.isArray(window.state && window.state.news) ? window.state.news : [];
     let matchedNews = newsArr.filter(function(n) {
       const text = JSON.stringify(n || "").toUpperCase();
       return (codeUpper && text.includes(codeUpper)) || (targetName && text.includes(targetName.toUpperCase()));
     });
-
-    // 若沒有精準命中個股代號，取 App 內最新 2 則大盤／總經即時快訊作為環境權重
     if (matchedNews.length === 0 && newsArr.length > 0) {
       matchedNews = newsArr.slice(0, 2);
     } else {
       matchedNews = matchedNews.slice(0, 2);
     }
-
     matchedNews.forEach(function(n, i) {
       const title = (n && (n.title || n.headline || n.summary)) || ("盤面即時快訊 #" + (i + 1));
       out.push(scoreHeadlineText(title, (n && n.source) || "App 即時快訊", n && n.url, "【A層即時快訊】", codeUpper));
     });
 
-    // 同步讀取目前看盤標的之即時報價漲跌幅作為盤面動能訊號
+    // 2. 若 state.news 為空，從畫面「新聞快訊」DOM 區塊擷取最新快訊標題作為大盤環境權重
+    if (out.length === 0) {
+      const domNewsNodes = Array.from(document.querySelectorAll("#view-news a, #view-news .news-title, #newsList a, .news-item a")).slice(0, 2);
+      domNewsNodes.forEach(function(el) {
+        const txt = (el.textContent || "").trim();
+        if (txt.length >= 6) {
+          out.push(scoreHeadlineText(txt, "App 線上新聞快訊牆", el.href || "", "【A層環境快訊】", codeUpper));
+        }
+      });
+    }
+
+    // 3. 讀取標的即時漲跌幅（支援多種欄位名稱：changePct / pct / changePercent）
     const st = (typeof getStock === "function") ? getStock(codeUpper) : null;
-    if (st && typeof st.changePct === "number" && !isNaN(st.changePct)) {
-      const pct = st.changePct;
-      const pts = Math.max(-14, Math.min(14, Math.round(pct * 2.5)));
-      if (pts !== 0) {
-        out.push({
-          channel: "財經訊息",
-          title: "【A層即時盤面】" + codeUpper + " 即時漲跌幅 " + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "% 動能權重",
-          stance: pts > 0 ? "看漲支撐" : "看跌壓制",
-          credibility: "高（即時報價行情數據）",
-          credibilityLevel: "high",
-          impactScore: (pts > 0 ? "+" : "") + pts,
-          critique: "【A層・即時盤面量價引擎】直接讀取目前看盤報價變動幅度（" + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%），動態修正短線多空機率與整合風險指數。",
-          sourceLabel: "Yahoo Finance / TWSE 即時盤面報價",
-          keyUrl: "https://tw.stock.yahoo.com/quote/" + encodeURIComponent(codeUpper)
-        });
+    let pct = null;
+    if (st) {
+      const rawPct = st.changePct ?? st.pct ?? st.changePercent ?? st.chgPct;
+      if (typeof rawPct === "number" && !isNaN(rawPct)) {
+        pct = rawPct;
+      } else if (typeof rawPct === "string" && rawPct.trim() !== "") {
+        const parsed = parseFloat(rawPct.replace("%", ""));
+        if (!isNaN(parsed)) pct = parsed;
       }
+    }
+
+    // 若個股物件無漲跌幅，嘗試從畫面 KPI 區塊擷取大盤或標的漲跌幅百分比
+    if (pct === null) {
+      const bodyText = document.body ? document.body.innerText : "";
+      const m = bodyText.match(new RegExp(codeUpper + "[\\s\\S]{0,60}?([+-]?\\d+\\.\\d+)%"));
+      if (m && m[1]) {
+        pct = parseFloat(m[1]);
+      }
+    }
+
+    if (pct !== null && !isNaN(pct)) {
+      const pts = pct === 0 ? 2 : Math.max(-14, Math.min(14, Math.round(pct * 2.5)));
+      out.push({
+        channel: "財經訊息",
+        title: "【A層盤面環境】" + codeUpper + " 即時盤面變動 " + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "% 動能權重",
+        stance: pts >= 0 ? "看漲支撐" : "看跌壓制",
+        credibility: "高（即時盤面報價數據）",
+        credibilityLevel: "high",
+        impactScore: (pts >= 0 ? "+" : "") + pts,
+        critique: "【A層・盤面環境動能引擎】擷取當前盤面即時變動幅度（" + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%），將即時市場資金溫度納入多空機率與整合風險指數計算。",
+        sourceLabel: "Yahoo Finance / TWSE 即時盤面行情",
+        keyUrl: "https://tw.stock.yahoo.com/quote/" + encodeURIComponent(codeUpper)
+      });
     }
 
     return out;
@@ -2073,8 +2115,9 @@ function runBigDataRiskAnalysis() {
   async function fetchBackendBigDataRisk(targetCode) {
     const baseProfile = BIGDATA_PROFILES[targetCode];
     const queryKeyword = baseProfile ? (targetCode + " " + baseProfile.name.split(" ")[0]) : targetCode;
+    const rssUrl = "https://news.google.com/rss/search?q=" + encodeURIComponent(queryKeyword + " 股市 OR 財報") + "&hl=zh-TW&gl=TW&ceid=TW:zh-Hant";
 
-    // 1. 先嘗試同源或自訂後端 /api/bigdata-risk
+    // 通道 1：同源或自訂後端 /api/bigdata-risk
     const baseCandidates = [];
     if (window.BIGDATA_API_BASE) {
       baseCandidates.push(String(window.BIGDATA_API_BASE).replace(/\/+$/, ""));
@@ -2082,7 +2125,6 @@ function runBigDataRiskAnalysis() {
     if (window.location && /^https?:\/\//i.test(window.location.origin)) {
       baseCandidates.push(window.location.origin);
     }
-
     for (let i = 0; i < baseCandidates.length; i++) {
       const endpoint = baseCandidates[i] + "/api/bigdata-risk?ticker=" + encodeURIComponent(targetCode);
       try {
@@ -2096,10 +2138,24 @@ function runBigDataRiskAnalysis() {
       } catch (_) {}
     }
 
-    // 2. 後端若未啟用該路由，改走公開 RSS-to-JSON 閘道即時抓取 Google News 最新財經新聞
-    const rssUrl = "https://news.google.com/rss/search?q=" + encodeURIComponent(queryKeyword + " 股市 OR 財報") + "&hl=zh-TW&gl=TW&ceid=TW:zh-Hant";
-    const proxyUrl = "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(rssUrl);
+    // 通道 2：AllOrigins 代理抓取 Google News 原始 RSS XML
     try {
+      const aoUrl = "https://api.allorigins.win/get?url=" + encodeURIComponent(rssUrl);
+      const res = await fetch(aoUrl);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.contents) {
+          const parsedSignals = parseGoogleRssXml(data.contents, targetCode);
+          if (parsedSignals.length > 0) {
+            return { signals: parsedSignals, source: "Google News XML 多源備援通道" };
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 通道 3：rss2json 公開閘道備援
+    try {
+      const proxyUrl = "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(rssUrl);
       const res = await fetch(proxyUrl);
       if (res.ok) {
         const json = await res.json();
@@ -2113,7 +2169,7 @@ function runBigDataRiskAnalysis() {
               targetCode
             );
           });
-          return { signals: fetchedSignals, source: "Google News 即時財經串流" };
+          return { signals: fetchedSignals, source: "rss2json 財經新聞閘道" };
         }
       }
     } catch (_) {}
