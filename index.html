@@ -180,7 +180,6 @@
       <button class="btn sec" id="exportCsvBtn">下載資料 CSV</button>
       <button class="btn sec" id="exportHtmlBtn">匯出盤後報告 HTML</button>
     </div>
-    <button class="nav-btn" data-view="bigdata" onclick="switchView('bigdata')"><span>大數據整合風險評估</span><small>AI研判</small></button>
 </aside>
 
   <main>
@@ -1776,7 +1775,7 @@ function runBigDataRiskAnalysis() {
     }
 
     // 清除任何重複的 navBigDataBtn，僅保留「任務報告」下方的單一按鈕
-    const allBtns = document.querySelectorAll("#navBigDataBtn");
+    document.querySelectorAll("[data-view='bigdata']").forEach(function(el){ el.remove(); }); const allBtns = document.querySelectorAll("#navBigDataBtn");
     if (allBtns.length > 1) {
       for (let i = 1; i < allBtns.length; i++) {
         allBtns[i].remove();
