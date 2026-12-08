@@ -241,11 +241,10 @@
       <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <button type="button" class="btn" onclick="loadBigDataTarget('NVDA')">載入範例：NVDA 輝達</button>
         <button type="button" class="btn" onclick="loadBigDataTarget(state.code || '2330')">帶入目前看盤標的</button>
-        <button type="button" class="btn" onclick="resetAndRecomputeBaseline()">重新執行 AI 研判</button>
+        <button type="button" class="btn" onclick="runBigDataRiskAnalysis()">重新執行 AI 研判</button>
       </div>
     </div>
-    <div id="bigdataWatchlistBar" style="margin-bottom:12px;"></div>
-  <div id="bigdataSummaryBox"></div>
+    <div id="bigdataSummaryBox"></div>
     <div id="bigdataEventsBox" style="margin-top:16px;"></div>
   </div>
 </section>
@@ -1562,8 +1561,6 @@ function runBigDataRiskAnalysis() {
 </script>
 
 
-
-
 <script>
 (function initBigDataIntegration() {
   const BIGDATA_PROFILES = {
@@ -1571,6 +1568,10 @@ function runBigDataRiskAnalysis() {
       code: "NVDA",
       name: "輝達 NVIDIA",
       sector: "AI 算力與資料中心半導體",
+      baseUpProb: 54,
+      baseDownProb: 31,
+      baseSideProb: 15,
+      riskScore: 66,
       verdict: "基本面有支撐但地緣與治理雜訊高・需嚴控事件波動",
       rationale: "AI 算力需求與資料中心架構升級仍具動能，但近三週黃仁勳風波、國會聽證與出口管制審查同時牽動股價估值、跨國商業合作信任度與國家間科技／法制互動關係，屬高外溢效應之特殊社會相關事件。",
       signals: [
@@ -1619,352 +1620,8 @@ function runBigDataRiskAnalysis() {
           keyUrl: "https://nvidianews.nvidia.com/news/data-center"
         }
       ]
-    },
-    "2330": {
-      code: "2330",
-      name: "台積電 TSMC",
-      sector: "晶圓代工與先進製程龍頭",
-      verdict: "先進製程與 CoWoS 獲利護城河穩固・地緣關稅與海外擴產成本為主要波動源",
-      rationale: "3 奈米與 2 奈米製程領先優勢及 AI 先進封裝產能滿載支撐毛利率與營收創高，但美歐亞海外廠折舊壓力、美方晶片關稅與出口合規審查同時牽動跨國供應鏈合作與科技主權互動。",
-      signals: [
-        {
-          channel: "特殊社會相關產業消息",
-          title: "美台半導體關稅談判、海外廠補貼條件與高階製程出口合規外溢效應",
-          stance: "高外溢警戒（偏空壓制估值）",
-          credibility: "中高（官方經貿聲明、法說會與國際主流財經報導）",
-          credibilityLevel: "high",
-          impactScore: "-14",
-          critique: "【深度嚴格事件評筆】台積電已成全球地緣科技戰略核心，美方關稅政策、補貼附帶條件及對特定客戶的晶片出口審查，不僅影響海外廠長期毛利率稀釋幅度，更牽動跨國科技大廠的供應鏈配置信任與國家間半導體產業主權對等關係。",
-          sourceLabel: "台積電投資人關係法說會與公開資訊觀測站重大訊息",
-          keyUrl: "https://investor.tsmc.com/chinese"
-        },
-        {
-          channel: "財經訊息",
-          title: "2 奈米製程量產推進、CoWoS 先進封裝擴產與高毛利營收動能",
-          stance: "看漲支撐",
-          credibility: "高（月營收公告、法說會財測與資本支出數據）",
-          credibilityLevel: "high",
-          impactScore: "+18",
-          critique: "【深度嚴格事件評筆】AI 加速器與高效能運算（HPC）客戶對 3nm/2nm 與先進封裝需求強勁，使產能利用率維持高檔並支撐 55% 以上毛利率表現；惟須持續追蹤非 AI 消費性電子復甦力道是否跟上。",
-          sourceLabel: "台積電官方月營收與季度財務報告",
-          keyUrl: "https://investor.tsmc.com/chinese/monthly-revenue"
-        },
-        {
-          channel: "新聞訊息",
-          title: "海外晶圓廠建置進度、電力與水資源基礎設施成本上升變數",
-          stance: "看跌壓制",
-          credibility: "中（產業新聞與供應鏈報導）",
-          credibilityLevel: "mid",
-          impactScore: "-10",
-          critique: "【深度嚴格事件評筆】美國與日本廠區陸續進入量產爬坡期，初期折舊與營運成本高於台灣本土廠區，短期內對營業利益率形成溫和壓抑，需觀察定價轉嫁能力。",
-          sourceLabel: "公開資訊觀測站（MOPS）重大訊息公告",
-          keyUrl: "https://mops.twse.com.tw/mops/web/index"
-        },
-        {
-          channel: "小道消息",
-          title: "部分 AI 大客戶調整 CoWoS 訂單分配或轉單傳聞",
-          stance: "看跌警戒",
-          credibility: "低至中（市場耳語／供應鏈傳聞）",
-          credibilityLevel: "low",
-          impactScore: "-9",
-          critique: "【深度嚴格事件評筆】市場不時傳出客戶縮減或遞延先進封裝訂單的耳語，易造成外資短線調節；但從設備交期與整體產能排隊狀況檢視，單一客戶微調通常由其他雲端客戶遞補，不宜未經證實即過度反應。",
-          sourceLabel: "公開資訊觀測站媒體報導澄清專區",
-          keyUrl: "https://mops.twse.com.tw/mops/web/t05st01"
-        }
-      ]
-    },
-    "2317": {
-      code: "2317",
-      name: "鴻海 Hon Hai",
-      sector: "AI 伺服器組裝與全球電子代工",
-      verdict: "AI 機櫃出貨放量帶動結構轉型・匯率波動與跨國關稅為核心風險",
-      rationale: "AI 伺服器營收比重快速拉升並成為第一大成長引擎，但全球多國製造基地（中國、越南、印度、墨西哥、美國）面臨關稅政策調整與跨境供應鏈合規考驗。",
-      signals: [
-        {
-          channel: "特殊社會相關產業消息",
-          title: "北美關稅政策與跨國產能移轉（墨西哥／東南亞／美國廠）地緣貿易外溢",
-          stance: "高外溢警戒",
-          credibility: "中高（各國貿易政策與公司法說會說明）",
-          credibilityLevel: "high",
-          impactScore: "-13",
-          critique: "【深度嚴格事件評筆】身為全球最大電子製造服務商，各國關稅壁壘、勞動與環保合規審查直接考驗全球產能調度彈性，也牽動國際品牌客戶的在地化採購策略與雙邊經貿關係。",
-          sourceLabel: "鴻海科技集團投資人關係與法人說明會資料",
-          keyUrl: "https://www.honhai.com/zh-tw/investor-relations"
-        },
-        {
-          channel: "財經訊息",
-          title: "AI 伺服器機櫃放量出貨與雲端網路產品營收年增動能",
-          stance: "看漲支撐",
-          credibility: "高（月營收公告與季度財報）",
-          credibilityLevel: "high",
-          impactScore: "+15",
-          critique: "【深度嚴格事件評筆】新一代 AI 伺服器整機櫃專案進入密集交付期，推升營收規模創同期新高，且零組件自製率提升有助於優化整體營業利益結構。",
-          sourceLabel: "鴻海官方每月營收與財務資訊公告",
-          keyUrl: "https://www.honhai.com/zh-tw/investor-relations/financial-information/monthly-revenue"
-        },
-        {
-          channel: "新聞訊息",
-          title: "消費性智慧電子進入傳統季節性調整與新台幣／美元匯率波動",
-          stance: "看跌壓制",
-          credibility: "中（產業統計與外匯市場動態）",
-          credibilityLevel: "mid",
-          impactScore: "-9",
-          critique: "【深度嚴格事件評筆】智慧消費電子業務仍佔相當營收比重，若逢淡季或匯率劇烈波動，可能部分抵銷 AI 伺服器的高成長貢獻。",
-          sourceLabel: "臺灣證券交易所（TWSE）上市公司交易與基本面資訊",
-          keyUrl: "https://www.twse.com.tw/zh/listed/profile/company.html"
-        },
-        {
-          channel: "小道消息",
-          title: "新一代 AI 機櫃零組件缺料或組裝測試交期遞延傳聞",
-          stance: "看跌警戒",
-          credibility: "低（供應鏈傳聞）",
-          credibilityLevel: "low",
-          impactScore: "-8",
-          critique: "【深度嚴格事件評筆】水冷快接頭、電源模組等新規格零組件偶有供應鏈緊俏傳聞，短線易引發股價震盪，需對照月營收實際認列進度驗證。",
-          sourceLabel: "公開資訊觀測站重大訊息查詢",
-          keyUrl: "https://mops.twse.com.tw/mops/web/t05st01"
-        }
-      ]
-    },
-    "2454": {
-      code: "2454",
-      name: "聯發科 MediaTek",
-      sector: "旗艦手機 SoC 與雲端 AI ASIC 設計",
-      verdict: "天璣旗艦晶片與雲端客製化晶片雙引擎・須留意手機終端需求與研發費用率",
-      rationale: "旗艦級邊緣 AI 手機晶片市占擴大，加上切入雲端大廠客製化 AI ASIC 與車用座艙平台，支撐長線估值重評價，但中國與新興市場手機庫存節奏仍影響單季波動。",
-      signals: [
-        {
-          channel: "特殊社會相關產業消息",
-          title: "跨國端側 AI 晶片合規標準、矽智財授權與美中科技供應鏈界線",
-          stance: "警戒觀察",
-          credibility: "中高（國際出口規範與產業法說公告）",
-          credibilityLevel: "high",
-          impactScore: "-10",
-          critique: "【深度嚴格事件評筆】高算力邊緣 AI 晶片與雲端客製化晶片設計涉及先進製程與跨境技術規範，需持續關注各國對高算力晶片規格的界定是否擴大。",
-          sourceLabel: "聯發科技投資人關係官方網站",
-          keyUrl: "https://corp.mediatek.tw/investor-relations"
-        },
-        {
-          channel: "財經訊息",
-          title: "旗艦天璣系列晶片滲透率提升與雲端 AI ASIC 專案逐步貢獻營收",
-          stance: "看漲支撐",
-          credibility: "高（季度財報與法說會展望）",
-          credibilityLevel: "high",
-          impactScore: "+15",
-          critique: "【深度嚴格事件評筆】旗艦手機晶片平均單價（ASP）提升帶動產品組合優化，且與國際雲端客戶合作的客製化加速器專案進入量產前夕，打開中長期成長空間。",
-          sourceLabel: "聯發科技季度財務報告與法說簡報",
-          keyUrl: "https://corp.mediatek.tw/investor-relations/financial-information/quarterly-earnings"
-        },
-        {
-          channel: "新聞訊息",
-          title: "全球智慧型手機換機週期放緩與先進製程晶圓代工成本墊高",
-          stance: "看跌壓制",
-          credibility: "中（研調機構報告與產業新聞）",
-          credibilityLevel: "mid",
-          impactScore: "-10",
-          critique: "【深度嚴格事件評筆】3nm/2nm 投片成本高昂，若中低階手機市場競爭加劇，毛利率可能面臨高檔區間震盪壓力。",
-          sourceLabel: "公開資訊觀測站（MOPS）財務業務資訊",
-          keyUrl: "https://mops.twse.com.tw/mops/web/index"
-        },
-        {
-          channel: "小道消息",
-          title: "品牌手機廠下修季度拉貨預估或競爭對手價格戰傳聞",
-          stance: "看跌警戒",
-          credibility: "低（通路與供應鏈耳語）",
-          credibilityLevel: "low",
-          impactScore: "-8",
-          critique: "【深度嚴格事件評筆】手機通路庫存調整傳聞常在季底前發酵，嚴格評筆上應以法說會對下季營收區間的正式指引為準。",
-          sourceLabel: "公開資訊觀測站澄清媒體報導專區",
-          keyUrl: "https://mops.twse.com.tw/mops/web/t05st01"
-        }
-      ]
-    },
-    "2382": {
-      code: "2382",
-      name: "廣達 Quanta",
-      sector: "雲端 AI 伺服器與車用電子",
-      verdict: "北美四大 CSP 核心供應商地位穩固・高基期下對出貨遞延傳聞敏感",
-      rationale: "受惠北美雲端大廠持續擴建 AI 資料中心，高單價 AI 伺服器佔比突破五成，但股價位處歷史相對高檔區間，對零組件交期與資本支出雜訊反應劇烈。",
-      signals: [
-        {
-          channel: "特殊社會相關產業消息",
-          title: "跨國資料中心算力主權建設與伺服器跨境合規審查要求升高",
-          stance: "警戒觀察",
-          credibility: "中高（國際政策與法說會說明）",
-          credibilityLevel: "high",
-          impactScore: "-11",
-          critique: "【深度嚴格事件評筆】AI 伺服器整機出口與終端部署面臨更嚴格的客戶身分與地理合規查核，跨國產線（台灣、泰國、美國、德國）的調度成本同步墊高。",
-          sourceLabel: "廣達電腦投資人關係與公司治理專區",
-          keyUrl: "https://www.quantatw.com/Quanta/chinese/investment/investment.aspx"
-        },
-        {
-          channel: "財經訊息",
-          title: "北美 CSP 客戶 AI 伺服器強勁拉貨帶動營收與營業利益創高",
-          stance: "看漲支撐",
-          credibility: "高（每月營收與季度財報）",
-          credibilityLevel: "high",
-          impactScore: "+16",
-          critique: "【深度嚴格事件評筆】高單價 AI 機櫃出貨放量，推動營收結構明顯轉佳，且高階伺服器系統整合門檻高，有助維持領先市占。",
-          sourceLabel: "廣達電腦每月營收公告",
-          keyUrl: "https://www.quantatw.com/Quanta/chinese/investment/revenue.aspx"
-        },
-        {
-          channel: "新聞訊息",
-          title: "高單價 GPU 料件認列模式導致毛利率百分比波動與同業競爭加劇",
-          stance: "看跌壓制",
-          credibility: "中（法人研究報告與財報結構分析）",
-          credibilityLevel: "mid",
-          impactScore: "-10",
-          critique: "【深度嚴格事件評筆】整機櫃營收分母放大時，帳面毛利率百分比易受料件比重影響而波動，若市場誤讀為獲利能力下滑，易引發短線獲利了結。",
-          sourceLabel: "公開資訊觀測站（MOPS）公告資訊",
-          keyUrl: "https://mops.twse.com.tw/mops/web/index"
-        },
-        {
-          channel: "小道消息",
-          title: "特定雲端客戶砍單或機櫃水冷測試卡關傳聞",
-          stance: "看跌警戒",
-          credibility: "低（市場小道消息）",
-          credibilityLevel: "low",
-          impactScore: "-9",
-          critique: "【深度嚴格事件評筆】市場傳聞往往放大單一專案的技術磨合期，未經公司正式公告前不宜單憑傳聞追空。",
-          sourceLabel: "公開資訊觀測站重大訊息專區",
-          keyUrl: "https://mops.twse.com.tw/mops/web/t05st01"
-        }
-      ]
-    },
-    "0050": {
-      code: "0050",
-      name: "元大台灣50",
-      sector: "台股市值型指數 ETF",
-      verdict: "高度連動權值股與外資資金流向・適合作為大盤系統性風險溫度計",
-      rationale: "前五大成分股（尤以台積電為核心）權重高度集中，走勢直接反映台灣半導體與大型權值股的全球競爭力及外資匯率動向。",
-      signals: [
-        {
-          channel: "特殊社會相關產業消息",
-          title: "台海地緣風險溢價、美台經貿關稅互動與國際主權基金配置變化",
-          stance: "高外溢警戒",
-          credibility: "中高（國際總經機構與央行／證交所數據）",
-          credibilityLevel: "high",
-          impactScore: "-12",
-          critique: "【深度嚴格事件評筆】0050 代表台灣核心市值資產，任何涉及半導體關稅、地緣安全或國際指數權重調整的事件，都會直接透過外資現貨與期貨部位反映在淨值波動上。",
-          sourceLabel: "臺灣證券交易所 ETF 市場資訊與外資買賣超統計",
-          keyUrl: "https://www.twse.com.tw/zh/ETF/etf.html"
-        },
-        {
-          channel: "財經訊息",
-          title: "台灣前 50 大市值企業整體獲利成長與 AI 供應鏈權值支撐",
-          stance: "看漲支撐",
-          credibility: "高（證交所指數編製與成分股財報彙總）",
-          credibilityLevel: "high",
-          impactScore: "+14",
-          critique: "【深度嚴格事件評筆】台灣大型科技權值股受惠全球 AI 基礎建設趨勢，企業獲利總額持續擴張，為市值型 ETF 提供堅實基本面底座。",
-          sourceLabel: "元大投信 0050 官方基金淨值與成分股資訊",
-          keyUrl: "https://www.yuantaetfs.com/product/detail/0050/ratio"
-        },
-        {
-          channel: "新聞訊息",
-          title: "美國聯準會利率路徑、新台幣匯率波動與外資期現貨避險操作",
-          stance: "看跌壓制",
-          credibility: "中（總經新聞與央行外匯統計）",
-          credibilityLevel: "mid",
-          impactScore: "-10",
-          critique: "【深度嚴格事件評筆】當美債殖利率反彈或外資因匯率因素調節台股提款時，權值股首當其衝，0050 短線易出現系統性回檔。",
-          sourceLabel: "臺灣證券交易所三大法人買賣超日報",
-          keyUrl: "https://www.twse.com.tw/zh/trading/foreign/bfi82u.html"
-        },
-        {
-          channel: "小道消息",
-          title: "指數季度成分股調整預測與外資程式交易買賣傳聞",
-          stance: "警戒觀察",
-          credibility: "低（市場推測／社群耳語）",
-          credibilityLevel: "low",
-          impactScore: "-6",
-          critique: "【深度嚴格事件評筆】台灣 50 指數調整有明確市值篩選規則，非官方公告前之名單預測僅供參考，對整體淨值影響有限。",
-          sourceLabel: "臺灣指數公司官方公告",
-          keyUrl: "https://taiwanindex.com.tw/"
-        }
-      ]
-    },
-    "0056": {
-      code: "0056",
-      name: "元大高股息",
-      sector: "台股預測殖利率高股息 ETF",
-      verdict: "受惠高息股現金流護城河・須嚴防成分股景氣反轉與貼息風險",
-      rationale: "選股邏輯聚焦未來一年預測現金股利殖利率最高之標的，成分股涵蓋 AI 伺服器、金融與傳產高息股，兼具息收防禦與科技股波動特性。",
-      signals: [
-        {
-          channel: "特殊社會相關產業消息",
-          title: "高股息 ETF 資金集中度監管、收益平準金規範與稅制政策討論",
-          stance: "高外溢警戒",
-          credibility: "中高（金管會／證交所規範與投信公告）",
-          credibilityLevel: "high",
-          impactScore: "-11",
-          critique: "【深度嚴格事件評筆】國內高股息 ETF 規模龐大，主管機關對收益平準金動用標準、成分股流動性及換股衝擊成本的監管趨嚴，直接影響配息穩定度與市場資金流向。",
-          sourceLabel: "金融監督管理委員會與證交所 ETF 監管公告",
-          keyUrl: "https://www.twse.com.tw/zh/ETF/etf.html"
-        },
-        {
-          channel: "財經訊息",
-          title: "成分股現金股利發放基礎穩健與季配息現金流吸引力",
-          stance: "看漲支撐",
-          credibility: "高（投信官方配息公告與成分股股利政策）",
-          credibilityLevel: "high",
-          impactScore: "+13",
-          critique: "【深度嚴格事件評筆】金融股獲利回升加上科技成分股股利配發能力增強，支撐 0056 帳上可分配收益與穩定配息紀錄，逢低仍具長線存股買盤承接。",
-          sourceLabel: "元大投信 0056 官方基金淨值與配息資訊",
-          keyUrl: "https://www.yuantaetfs.com/product/detail/0056/ratio"
-        },
-        {
-          channel: "新聞訊息",
-          title: "科技成分股本益比墊高導致殖利率收斂與除息後填息速度放緩",
-          stance: "看跌壓制",
-          credibility: "中（市場成交數據與淨值折溢價統計）",
-          credibilityLevel: "mid",
-          impactScore: "-11",
-          critique: "【深度嚴格事件評筆】若成分股股價已提前反映未來股利、使實際殖利率下降，高息資金可能轉向其他低基期標的，進而拉長除息後的填息天數。",
-          sourceLabel: "公開資訊觀測站 ETF 收益分配公告",
-          keyUrl: "https://mops.twse.com.tw/mops/web/index"
-        },
-        {
-          channel: "小道消息",
-          title: "半年度換股名單預測與下一季配息金額提前喊價傳聞",
-          stance: "高雜訊警戒",
-          credibility: "低（社群媒體與市場臆測）",
-          credibilityLevel: "low",
-          impactScore: "-8",
-          critique: "【深度嚴格事件評筆】市場常在投信正式公告前流傳換股名單或配息數字，若因此造成市價大幅溢價買進，極易在公告後遭遇溢價收斂虧損。",
-          sourceLabel: "元大投信官方公告專區",
-          keyUrl: "https://www.yuantaetfs.com/"
-        }
-      ]
     }
   };
-
-  const RISK_LEXICON = [
-    { kw: "管制", score: -12, level: "high", label: "高（政策與管制動態）" },
-    { kw: "出口", score: -12, level: "high", label: "高（貿易與出口合規）" },
-    { kw: "聽證", score: -14, level: "high", label: "中高（國會與官方公開資訊）" },
-    { kw: "調查", score: -12, level: "high", label: "高（監管與合規調查）" },
-    { kw: "關稅", score: -12, level: "high", label: "高（國際貿易關稅政策）" },
-    { kw: "重挫", score: -12, level: "high", label: "高（市場價格與波動數據）" },
-    { kw: "下修", score: -10, level: "high", label: "高（財測與機構預估）" },
-    { kw: "賣超", score: -9, level: "mid", label: "中（三大法人籌碼動向）" },
-    { kw: "良率", score: -10, level: "mid", label: "中（供應鏈多方說法）" },
-    { kw: "延遲", score: -10, level: "mid", label: "中（交付排程追蹤）" },
-    { kw: "傳聞", score: -9, level: "low", label: "低（市場傳聞／耳語）" },
-    { kw: "據傳", score: -8, level: "low", label: "低（未經證實傳聞）" },
-    { kw: "小道", score: -9, level: "low", label: "低（市場小道消息）" }
-  ];
-
-  const BULL_LEXICON = [
-    { kw: "創高", score: 12, level: "high", label: "高（市場價格數據）" },
-    { kw: "財報", score: 12, level: "high", label: "高（公司財報公告）" },
-    { kw: "營收", score: 11, level: "high", label: "高（營收與營運數據）" },
-    { kw: "資本支出", score: 12, level: "high", label: "高（產業資本支出數據）" },
-    { kw: "擴產", score: 10, level: "mid", label: "中（產能與供應鏈動態）" },
-    { kw: "買超", score: 9, level: "mid", label: "中（籌碼與法人動向）" },
-    { kw: "填息", score: 9, level: "mid", label: "中（除息與市場表現）" }
-  ];
 
   function getCredibilityStyle(level, text) {
     const lv = String(level || "").toLowerCase();
@@ -1978,332 +1635,6 @@ function runBigDataRiskAnalysis() {
     return "color:#f8fafc; font-weight:700;";
   }
 
-  function scoreHeadlineText(title, sourceName, url, tagPrefix, targetCode) {
-    let score = 0;
-    let credLevel = "mid";
-    let credText = "中（公開新聞交叉比對）";
-    let channel = "新聞訊息";
-
-    if (/聽證|國會|制裁|管制|關稅|主權|治理|外交|政策|平準金|監管/.test(title)) {
-      channel = "特殊社會相關產業消息";
-      credLevel = "high";
-      credText = "中高（政策與官方動態報導）";
-    } else if (/傳聞|據傳|小道|消息人士|爆料|預測|喊價/.test(title)) {
-      channel = "小道消息";
-      credLevel = "low";
-      credText = "低（市場傳聞／未經證實）";
-    } else if (/財報|營收|EPS|毛利|資本支出|法人|外資|投信|配息|殖利率|淨值|漲|跌/.test(title)) {
-      channel = "財經訊息";
-      credLevel = "high";
-      credText = "高（市場與財經數據報導）";
-    }
-
-    RISK_LEXICON.concat(BULL_LEXICON).forEach(function(item) {
-      if (title.includes(item.kw)) {
-        score += item.score;
-        credLevel = item.level;
-        credText = item.label;
-      }
-    });
-
-    if (score === 0) {
-      score = channel === "小道消息" ? -6 : 5;
-    }
-    score = Math.max(-20, Math.min(20, score));
-
-    return {
-      channel: channel,
-      title: tagPrefix + title,
-      stance: score > 0 ? "看漲支撐" : (score < -10 ? "看跌壓制" : "警戒觀察"),
-      credibility: credText,
-      credibilityLevel: credLevel,
-      impactScore: (score > 0 ? "+" : "") + score,
-      critique: "【即時抓取與多維度評筆】針對 " + targetCode + " 即時擷取之最新報導「" + title + "」，依關鍵字風險詞庫與可信度權重自動核算邊際影響，建議搭配下方深度事件庫交叉驗證。",
-      sourceLabel: sourceName || "即時公開財經新聞",
-      keyUrl: (url && /^https?:\/\//i.test(url)) ? url : "https://tw.stock.yahoo.com/quote/" + encodeURIComponent(targetCode)
-    };
-  }
-
-  function parseGoogleRssXml(xmlText, targetCode) {
-    try {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(xmlText, "text/xml");
-      const items = Array.from(doc.querySelectorAll("item")).slice(0, 3);
-      return items.map(function(it) {
-        const title = (it.querySelector("title") && it.querySelector("title").textContent || "").trim();
-        const link = (it.querySelector("link") && it.querySelector("link").textContent || "").trim();
-        const src = (it.querySelector("source") && it.querySelector("source").textContent || "Google News 財經新聞").trim();
-        return scoreHeadlineText(title, src, link, "【B層即時新聞】", targetCode);
-      }).filter(function(s) { return s.title && s.title !== "【B層即時新聞】"; });
-    } catch (_) {
-      return [];
-    }
-  }
-
-  function extractLiveAppNewsSignals(targetCode) {
-    const out = [];
-    const codeUpper = String(targetCode || "").toUpperCase();
-    const baseProfile = BIGDATA_PROFILES[codeUpper];
-    const targetName = baseProfile ? baseProfile.name.split(" ")[0] : "";
-
-    // 1. 優先讀取 window.state.news
-    const newsArr = Array.isArray(window.state && window.state.news) ? window.state.news : [];
-    let matchedNews = newsArr.filter(function(n) {
-      const text = JSON.stringify(n || "").toUpperCase();
-      return (codeUpper && text.includes(codeUpper)) || (targetName && text.includes(targetName.toUpperCase()));
-    });
-    if (matchedNews.length === 0 && newsArr.length > 0) {
-      matchedNews = newsArr.slice(0, 2);
-    } else {
-      matchedNews = matchedNews.slice(0, 2);
-    }
-    matchedNews.forEach(function(n, i) {
-      const title = (n && (n.title || n.headline || n.summary)) || ("盤面即時快訊 #" + (i + 1));
-      out.push(scoreHeadlineText(title, (n && n.source) || "App 即時快訊", n && n.url, "【A層即時快訊】", codeUpper));
-    });
-
-    // 2. 若 state.news 為空，從畫面「新聞快訊」DOM 區塊擷取最新快訊標題作為大盤環境權重
-    if (out.length === 0) {
-      const domNewsNodes = Array.from(document.querySelectorAll("#view-news a, #view-news .news-title, #newsList a, .news-item a")).slice(0, 2);
-      domNewsNodes.forEach(function(el) {
-        const txt = (el.textContent || "").trim();
-        if (txt.length >= 6) {
-          out.push(scoreHeadlineText(txt, "App 線上新聞快訊牆", el.href || "", "【A層環境快訊】", codeUpper));
-        }
-      });
-    }
-
-    // 3. 讀取標的即時漲跌幅（支援多種欄位名稱：changePct / pct / changePercent）
-    const st = (typeof getStock === "function") ? getStock(codeUpper) : null;
-    let pct = null;
-    if (st) {
-      const rawPct = st.changePct ?? st.pct ?? st.changePercent ?? st.chgPct;
-      if (typeof rawPct === "number" && !isNaN(rawPct)) {
-        pct = rawPct;
-      } else if (typeof rawPct === "string" && rawPct.trim() !== "") {
-        const parsed = parseFloat(rawPct.replace("%", ""));
-        if (!isNaN(parsed)) pct = parsed;
-      }
-    }
-
-    // 若個股物件無漲跌幅，嘗試從畫面 KPI 區塊擷取大盤或標的漲跌幅百分比
-    if (pct === null) {
-      const bodyText = document.body ? document.body.innerText : "";
-      const m = bodyText.match(new RegExp(codeUpper + "[\\s\\S]{0,60}?([+-]?\\d+\\.\\d+)%"));
-      if (m && m[1]) {
-        pct = parseFloat(m[1]);
-      }
-    }
-
-    if (pct !== null && !isNaN(pct)) {
-      const pts = pct === 0 ? 2 : Math.max(-14, Math.min(14, Math.round(pct * 2.5)));
-      out.push({
-        channel: "財經訊息",
-        title: "【A層盤面環境】" + codeUpper + " 即時盤面變動 " + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "% 動能權重",
-        stance: pts >= 0 ? "看漲支撐" : "看跌壓制",
-        credibility: "高（即時盤面報價數據）",
-        credibilityLevel: "high",
-        impactScore: (pts >= 0 ? "+" : "") + pts,
-        critique: "【A層・盤面環境動能引擎】擷取當前盤面即時變動幅度（" + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%），將即時市場資金溫度納入多空機率與整合風險指數計算。",
-        sourceLabel: "Yahoo Finance / TWSE 即時盤面行情",
-        keyUrl: "https://tw.stock.yahoo.com/quote/" + encodeURIComponent(codeUpper)
-      });
-    }
-
-    return out;
-  }
-
-  async function fetchBackendBigDataRisk(targetCode) {
-    const baseProfile = BIGDATA_PROFILES[targetCode];
-    const queryKeyword = baseProfile ? (targetCode + " " + baseProfile.name.split(" ")[0]) : targetCode;
-
-    // 1. 若為本機 8765 伺服器，優先呼叫 Python 後端 /api/bigdata-risk
-    const host = (window.location && window.location.hostname) || "";
-    const isLocal = host === "127.0.0.1" || host === "localhost";
-    if (isLocal || window.BIGDATA_API_BASE) {
-      const apiBase = window.BIGDATA_API_BASE ? String(window.BIGDATA_API_BASE).replace(/\/+$/, "") : window.location.origin;
-      try {
-        const res = await fetch(apiBase + "/api/bigdata-risk?ticker=" + encodeURIComponent(targetCode), { cache: "no-store" });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && Array.isArray(data.signals) && data.signals.length > 0) {
-            return { signals: data.signals.slice(0, 3), source: "Python 後端即時新聞引擎" };
-          }
-        }
-      } catch (_) {}
-    }
-
-    // 2. 線上環境直接透過支援 CORS 的 rss2json 閘道抓取 Google News 最新 3 則財經新聞（含自動重試）
-    const rssUrl = "https://news.google.com/rss/search?q=" + encodeURIComponent(queryKeyword + " 股市 OR 財報 OR 產業") + "&hl=zh-TW&gl=TW&ceid=TW:zh-Hant";
-    const proxyUrl = "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(rssUrl);
-
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        const res = await fetch(proxyUrl, { cache: "no-store" });
-        if (res.ok) {
-          const json = await res.json();
-          if (json && json.status === "ok" && Array.isArray(json.items) && json.items.length > 0) {
-            const fetchedSignals = json.items.slice(0, 3).map(function(item) {
-              return scoreHeadlineText(
-                String(item.title || "").trim(),
-                item.author || "Google News 即時財經新聞",
-                item.link,
-                "【即時新聞】",
-                targetCode
-              );
-            });
-            return { signals: fetchedSignals, source: "Google News 即時財經搜尋（最新 3 則）" };
-          }
-        }
-      } catch (_) {}
-      if (attempt === 1) {
-        await new Promise(function(r) { setTimeout(r, 450); });
-      }
-    }
-
-    return null;
-  }
-
-  window.resetAndRecomputeBaseline = function() {
-    const targetCode = String(window.__activeBigDataCode || ((window.state && window.state.code) || "NVDA")).trim().toUpperCase();
-    window.__activeBigDataCode = targetCode;
-    renderBigDataWatchlistBar(targetCode);
-    window.__liveExtraSignalsByCode = window.__liveExtraSignalsByCode || {};
-    delete window.__liveExtraSignalsByCode[targetCode];
-    window.__skipAppNewsOnce = true;
-
-    const nowStr = new Date().toLocaleTimeString("zh-TW", { hour12: false });
-    window.__liveEngineStatusText = "📌 [" + nowStr + "] 基準事件＋盤面重算完成（標的：" + targetCode + "・已清空外部新聞疊加，僅以 4 則核心事件＋盤面估值重算）";
-    window.runBigDataRiskAnalysis();
-  };
-
-  window.syncBigDataABNow = async function() {
-    const targetCode = String(window.__activeBigDataCode || ((window.state && window.state.code) || "NVDA")).trim().toUpperCase();
-    window.__activeBigDataCode = targetCode;
-    renderBigDataWatchlistBar(targetCode);
-    window.__skipAppNewsOnce = false;
-
-    const nowStr = new Date().toLocaleTimeString("zh-TW", { hour12: false });
-    window.__liveEngineStatusText = "⏳ [" + nowStr + "] 正在連線搜尋 " + targetCode + " 最新即時新聞與盤面數據...";
-    window.runBigDataRiskAnalysis();
-
-    const aSignals = extractLiveAppNewsSignals(targetCode);
-    const bResult = await fetchBackendBigDataRisk(targetCode);
-    const doneTime = new Date().toLocaleTimeString("zh-TW", { hour12: false });
-
-    window.__liveExtraSignalsByCode = window.__liveExtraSignalsByCode || {};
-    if (bResult && Array.isArray(bResult.signals) && bResult.signals.length > 0) {
-      window.__liveExtraSignalsByCode[targetCode] = bResult.signals.concat(aSignals);
-      window.__liveEngineStatusText = "✅ [" + doneTime + "] A+B 即時抓取與 AI 估算完成：已真實抓入 " + bResult.signals.length + " 則即時新聞（" + bResult.source + "）＋ " + aSignals.length + " 則盤面快訊並重算機率";
-    } else if (aSignals.length > 0) {
-      window.__liveExtraSignalsByCode[targetCode] = aSignals;
-      window.__liveEngineStatusText = "✅ [" + doneTime + "] A 層即時估算完成：外部新聞閘道暫時忙碌，已併入 " + aSignals.length + " 則 App 盤面／快訊重算";
-    } else {
-      delete window.__liveExtraSignalsByCode[targetCode];
-      window.__liveEngineStatusText = "⚠️ [" + doneTime + "] 外部新聞閘道暫時限流（未產生假脈動），目前維持 " + targetCode + " 核心 4 則基準事件估算";
-    }
-
-    window.runBigDataRiskAnalysis();
-  };
-  window.selectBigDataWatchlistItem = function(code) {
-    const cleanCode = String(code || "").trim().toUpperCase();
-    if (!cleanCode) return;
-    window.__activeBigDataCode = cleanCode;
-    if (window.state) {
-      window.state.code = cleanCode;
-    }
-    window.__skipAppNewsOnce = true;
-    const nowStr = new Date().toLocaleTimeString("zh-TW", { hour12: false });
-    window.__liveEngineStatusText = "📌 [" + nowStr + "] 已切換看盤標的為 " + cleanCode + "，並完成基準事件＋盤面重算（可點右側按鈕執行 A+B 即時抓取）";
-    window.runBigDataRiskAnalysis();
-  };
-
-  function collectWatchlistItems() {
-    const map = new Map();
-    const fallbackList = [
-      { code: "2330", name: "台積電" },
-      { code: "2317", name: "鴻海" },
-      { code: "2454", name: "聯發科" },
-      { code: "2382", name: "廣達" },
-      { code: "0050", name: "元大台灣50" },
-      { code: "0056", name: "元大高股息" },
-      { code: "NVDA", name: "輝達" }
-    ];
-
-    const candidates = [];
-    if (window.state) {
-      if (Array.isArray(window.state.watchlist)) candidates.push(...window.state.watchlist);
-      if (Array.isArray(window.state.stocks)) candidates.push(...window.state.stocks);
-      if (Array.isArray(window.state.customStocks)) candidates.push(...window.state.customStocks);
-      if (window.state.code) candidates.unshift(window.state.code);
-    }
-
-    candidates.forEach(function(item) {
-      if (typeof item === "string") {
-        const c = item.trim().toUpperCase();
-        if (c && !map.has(c)) {
-          const st = (typeof getStock === "function") ? getStock(c) : null;
-          const prof = BIGDATA_PROFILES[c];
-          const nm = (st && st.name) || (prof && prof.name.split(" ")[0]) || "";
-          map.set(c, { code: c, name: nm });
-        }
-      } else if (item && typeof item === "object") {
-        const c = String(item.code || item.symbol || item.ticker || "").trim().toUpperCase();
-        if (c && !map.has(c)) {
-          const prof = BIGDATA_PROFILES[c];
-          const nm = item.name || (prof && prof.name.split(" ")[0]) || "";
-          map.set(c, { code: c, name: nm });
-        }
-      }
-    });
-
-    fallbackList.forEach(function(it) {
-      if (!map.has(it.code)) {
-        map.set(it.code, it);
-      } else if (!map.get(it.code).name) {
-        map.get(it.code).name = it.name;
-      }
-    });
-
-    return Array.from(map.values());
-  }
-
-  function renderBigDataWatchlistBar(activeCode) {
-    let bar = document.getElementById("bigdataWatchlistBar");
-    const summaryBox = document.getElementById("bigdataSummaryBox");
-    if (!bar && summaryBox && summaryBox.parentNode) {
-      bar = document.createElement("div");
-      bar.id = "bigdataWatchlistBar";
-      bar.style.marginBottom = "12px";
-      summaryBox.parentNode.insertBefore(bar, summaryBox);
-    }
-    if (!bar) return;
-
-    const items = collectWatchlistItems();
-    const cur = String(activeCode || "").toUpperCase();
-
-    const chipsHtml = items.map(function(it) {
-      const isSelected = it.code === cur;
-      const chipStyle = isSelected
-        ? "padding:6px 11px; border-radius:999px; border:1px solid #38bdf8; background:rgba(56,189,248,0.22); color:#f8fafc; font-weight:700; font-size:12px; cursor:pointer; box-shadow:0 0 0 1px rgba(56,189,248,0.35);"
-        : "padding:6px 11px; border-radius:999px; border:1px solid rgba(148,163,184,0.3); background:rgba(15,23,42,0.45); color:#cbd5e1; font-weight:500; font-size:12px; cursor:pointer;";
-      const label = it.name ? (it.code + " " + it.name) : it.code;
-      return '<button type="button" style="' + chipStyle + '" onclick="selectBigDataWatchlistItem(\'' + it.code + '\')">' + label + '</button>';
-    }).join("\n");
-
-    bar.innerHTML = [
-      '<div style="padding:10px 12px; border-radius:10px; background:rgba(15,23,42,0.5); border:1px solid rgba(148,163,184,0.22); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">',
-      '  <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">',
-      '    <span style="font-size:12px; font-weight:700; color:#93c5fd; margin-right:4px;">📌 目前看盤標的（點選直接帶入研判）：</span>',
-      chipsHtml,
-      '  </div>',
-      '  <div style="display:flex; align-items:center; gap:6px;">',
-      '    <input id="bigdataCustomTickerInput" type="text" placeholder="輸入代號如 2603" style="width:120px; padding:5px 8px; border-radius:8px; border:1px solid rgba(148,163,184,0.35); background:rgba(15,23,42,0.75); color:#f8fafc; font-size:12px;" onkeydown="if(event.key===\'Enter\'){selectBigDataWatchlistItem(this.value);}" />',
-      '    <button type="button" class="btn" style="padding:5px 10px; font-size:12px;" onclick="selectBigDataWatchlistItem(document.getElementById(\'bigdataCustomTickerInput\').value)">帶入研判</button>',
-      '  </div>',
-      '</div>'
-    ].join("\n");
-  }
   window.loadBigDataTarget = function(code) {
     window.__activeBigDataCode = String(code || "NVDA").trim().toUpperCase();
     window.openBigDataTab();
@@ -2314,21 +1645,13 @@ function runBigDataRiskAnalysis() {
     const evBox = document.getElementById("bigdataEventsBox");
     if (!box || !evBox) return;
 
-    const targetCode = String(window.__activeBigDataCode || ((window.state && window.state.code) || "NVDA")).trim().toUpperCase();
-    window.__activeBigDataCode = targetCode;
-    renderBigDataWatchlistBar(targetCode);
-
+    const targetCode = window.__activeBigDataCode || "NVDA";
     const st = (typeof getStock === "function") ? getStock(targetCode) : null;
     const base = BIGDATA_PROFILES[targetCode];
-    const name = base ? base.name : ((st && st.name) || targetCode);
-    const sector = base ? base.sector : ((st && st.sector) || "台股／全球市場綜合追蹤標的");
-    const verdict = base ? base.verdict : "多空拉鋸・需留意事件與估值波動";
-    const rationale = base ? base.rationale : "系統已彙整目前 App 內建之財經指標、新聞脈絡、特殊社會相關產業消息與市場傳聞權重，交叉評估估值水位、風險分數與跨國外溢效應。";
-
-    const coreSignals = base ? base.signals : [
+    const rawSignals = base ? base.signals : [
       {
         channel: "特殊社會相關產業消息",
-        title: name + " 跨國監管、產業治理與國際商業關係外溢檢核",
+        title: (base ? base.name : ((st && st.name) || targetCode)) + " 跨國監管、產業治理與國際商業關係外溢檢核",
         stance: "高外溢警戒",
         credibility: "中高（公開政策與媒體交叉查核）",
         credibilityLevel: "high",
@@ -2339,11 +1662,11 @@ function runBigDataRiskAnalysis() {
       },
       {
         channel: "財經訊息",
-        title: name + " 估值與基本面分數交叉檢核",
+        title: ((st && st.name) || targetCode) + " 估值與基本面分數交叉檢核",
         stance: "多空觀察",
         credibility: "中",
         credibilityLevel: "mid",
-        impactScore: "+10",
+        impactScore: "+8",
         critique: "【深度嚴格事件評筆】結合價值評估與風險分數檢視，避免單看單一指標追高殺低，需搭配量價與財報驗證。",
         sourceLabel: "臺灣證券交易所（TWSE）上市公司財務與交易統計",
         keyUrl: "https://www.twse.com.tw/zh/trading/historical/mi-index.html"
@@ -2356,7 +1679,7 @@ function runBigDataRiskAnalysis() {
         credibilityLevel: "mid",
         impactScore: "-8",
         critique: "【深度嚴格事件評筆】區分短線新聞情緒與實質基本面變化，留意政策與大盤波動傳導。",
-        sourceLabel: "金融監督管理委員會官方新聞稿",
+        sourceLabel: "中央銀行與金融監督管理委員會官方新聞稿",
         keyUrl: "https://www.fsc.gov.tw/ch/home.jsp?id=96&parentpath=0,2"
       },
       {
@@ -2372,9 +1695,6 @@ function runBigDataRiskAnalysis() {
       }
     ];
 
-    const liveExtras = window.__skipAppNewsOnce ? [] : ((window.__liveExtraSignalsByCode && window.__liveExtraSignalsByCode[targetCode]) || []);
-    const rawSignals = coreSignals.concat(liveExtras);
-
     let posRaw = 0, negRaw = 0, weightedNet = 0;
     rawSignals.forEach(function(s) {
       const val = parseFloat(s.impactScore) || 0;
@@ -2389,20 +1709,20 @@ function runBigDataRiskAnalysis() {
     const sideProb = Math.max(5, 100 - upProb - downProb);
     const riskScore = Math.max(20, Math.min(95, Math.round(58 - weightedNet * 0.75)));
     const calcNote = "原始權重正負合計：" + (posRaw >= 0 ? "+" : "") + posRaw + " / " + negRaw + "（淨值 " + (posRaw + negRaw >= 0 ? "+" : "") + (posRaw + negRaw) + "）；可信度加權後淨影響：" + (weightedNet >= 0 ? "+" : "") + weightedNet.toFixed(1) + "。";
-    const engineStatus = window.__liveEngineStatusText || ("📌 基準事件＋盤面模式（目前載入 " + targetCode + " 專屬核心事件庫＋最新盤面估值；點右側按鈕可執行 A+B 即時抓取融合）");
+    const name = base ? base.name : ((st && st.name) || targetCode);
+    const sector = base ? base.sector : ((st && st.sector) || "全球市場綜合追蹤標的");
+    const verdict = base ? base.verdict : (upProb >= downProb ? "多空拉鋸偏多・需留意事件波動" : "風險權重偏高・嚴控回檔與消息雜訊");
+    const rationale = base ? base.rationale : "系統已彙整目前 App 內建之財經指標、新聞脈絡、特殊社會相關產業消息與市場傳聞權重，交叉評估估值水位、風險分數與跨國外溢效應。";
+    const signals = rawSignals;
 
     box.innerHTML = [
-      '<div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; padding:10px 12px; border-radius:10px; background:rgba(30,41,59,0.55); border:1px solid rgba(148,163,184,0.22);">',
-      '  <div style="font-size:12px; opacity:0.92;">' + engineStatus + '</div>',
-      '  <button type="button" class="btn" onclick="syncBigDataABNow()">立即執行 A+B 即時抓取與 AI 估算</button>',
-      '</div>',
       '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:14px;">',
-      '  <div style="padding:12px; border-radius:10px; background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.45);">',
-      '    <div style="font-size:12px; opacity:0.9;">AI 判斷上漲可能性</div>',
+      '  <div style="padding:12px; border-radius:10px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35);">',
+      '    <div style="font-size:12px; opacity:0.85;">AI 判斷上漲可能性</div>',
       '    <div style="font-size:24px; font-weight:700; color:#ef4444;">' + upProb + '%</div>',
       '  </div>',
-      '  <div style="padding:12px; border-radius:10px; background:rgba(34,197,94,0.16); border:1px solid rgba(34,197,94,0.45);">',
-      '    <div style="font-size:12px; opacity:0.9;">AI 判斷下跌可能性</div>',
+      '  <div style="padding:12px; border-radius:10px; background:rgba(34,197,94,0.12); border:1px solid rgba(34,197,94,0.35);">',
+      '    <div style="font-size:12px; opacity:0.85;">AI 判斷下跌可能性</div>',
       '    <div style="font-size:24px; font-weight:700; color:#22c55e;">' + downProb + '%</div>',
       '  </div>',
       '  <div style="padding:12px; border-radius:10px; background:rgba(148,163,184,0.12); border:1px solid rgba(148,163,184,0.35);">',
@@ -2417,12 +1737,11 @@ function runBigDataRiskAnalysis() {
       '<div style="padding:14px; border-radius:10px; background:rgba(15,23,42,0.45); border-left:4px solid #38bdf8;">',
       '  <div style="font-weight:700; font-size:15px; margin-bottom:6px;">研判標的：' + targetCode + '（' + name + '）｜' + sector + '</div>',
       '  <div style="font-weight:600; margin-bottom:6px;">AI 綜合結論：' + verdict + '</div>',
-      '  <div style="font-size:13px; line-height:1.65; opacity:0.92;">' + rationale + '</div>',
-      '  <div style="font-size:12px; opacity:0.8; margin-top:6px;">' + calcNote + '</div>',
+      '  <div style="font-size:13px; line-height:1.65; opacity:0.92;">' + rationale + '</div><div style="font-size:12px; opacity:0.8; margin-top:6px;">' + calcNote + '</div>',
       '</div>'
     ].join("\n");
 
-    evBox.innerHTML = '<h3 style="margin:0 0 10px 0; font-size:16px;">深度嚴格事件評筆（特殊社會相關產業消息・財經訊息・新聞訊息・小道消息逐條拆解）</h3>' + rawSignals.map(function(sig, idx) {
+    evBox.innerHTML = '<h3 style="margin:0 0 10px 0; font-size:16px;">深度嚴格事件評筆（特殊社會相關產業消息・財經訊息・新聞訊息・小道消息逐條拆解）</h3>' + signals.map(function(sig, idx) {
       const credStyle = getCredibilityStyle(sig.credibilityLevel, sig.credibility);
       const urlHtml = sig.keyUrl
         ? '<div style="margin-top:8px; padding-top:6px; border-top:1px dashed rgba(148,163,184,0.2); font-size:12px; opacity:0.95;">來源依據（' + (sig.sourceLabel || '官方權威來源') + '）：<a href="' + sig.keyUrl + '" target="_blank" rel="noopener noreferrer" style="color:#60a5fa; text-decoration:underline; word-break:break-all;">' + sig.keyUrl + '</a></div>'
@@ -2457,19 +1776,18 @@ function runBigDataRiskAnalysis() {
         '    <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">',
         '      <button type="button" class="btn" onclick="loadBigDataTarget(\'NVDA\')">載入範例：NVDA 輝達</button>',
         '      <button type="button" class="btn" onclick="loadBigDataTarget((window.state && state.code) || \'2330\')">帶入目前看盤標的</button>',
-        '      <button type="button" class="btn" onclick="resetAndRecomputeBaseline()">重新執行 AI 研判</button>',
+        '      <button type="button" class="btn" onclick="runBigDataRiskAnalysis()">重新執行 AI 研判</button>',
         '    </div>',
         '  </div>',
-        '  <div id="bigdataWatchlistBar" style="margin-bottom:12px;"></div>
-  <div id="bigdataSummaryBox"></div>',
+        '  <div id="bigdataSummaryBox"></div>',
         '  <div id="bigdataEventsBox" style="margin-top:16px;"></div>',
         '</div>'
       ].join("\n");
       mainEl.appendChild(sec);
     }
 
-    document.querySelectorAll("[data-view='bigdata']").forEach(function(el){ el.remove(); });
-    const allBtns = document.querySelectorAll("#navBigDataBtn");
+    // 清除任何重複的 navBigDataBtn，僅保留「任務報告」下方的單一按鈕
+    document.querySelectorAll("[data-view='bigdata']").forEach(function(el){ el.remove(); }); const allBtns = document.querySelectorAll("#navBigDataBtn");
     if (allBtns.length > 1) {
       for (let i = 1; i < allBtns.length; i++) {
         allBtns[i].remove();
@@ -2530,15 +1848,11 @@ function runBigDataRiskAnalysis() {
     runBigDataRiskAnalysis();
   };
 
-  // 當使用者在看盤區切換標的時，同步更新 __activeBigDataCode
   const origRenderAll = window.renderAll;
   if (typeof origRenderAll === "function") {
     window.renderAll = function() {
       origRenderAll.apply(this, arguments);
       ensureBigDataDom();
-      if (window.state && window.state.code && !window.__manualNvdaLock) {
-        window.__activeBigDataCode = String(window.state.code).trim().toUpperCase();
-      }
       if (window.__bigDataTabActive) {
         hideNonBigDataChildren(true);
         runBigDataRiskAnalysis();
@@ -2560,62 +1874,6 @@ function runBigDataRiskAnalysis() {
     ensureBigDataDom();
     runBigDataRiskAnalysis();
   });
-})();
-</script>
-<script>
-(function initBigDataNavGuard() {
-  function mountBigDataNavButton() {
-    try {
-      if (document.getElementById("navBigDataBtn")) return;
-      const navContainer =
-        document.querySelector("aside nav") ||
-        document.querySelector("aside .nav") ||
-        document.querySelector("aside") ||
-        document.querySelector("nav");
-      if (!navContainer) return;
-
-      const btn = document.createElement("button");
-      btn.id = "navBigDataBtn";
-      btn.type = "button";
-      btn.className = "nav-btn";
-      btn.style.cssText =
-        "width:100%; display:flex; justify-content:space-between; align-items:center; " +
-        "padding:10px 14px; margin-top:8px; border-radius:10px; " +
-        "border:1px solid rgba(129,140,248,0.55); background:rgba(99,102,241,0.18); " +
-        "color:#e2e8f0; cursor:pointer; font-size:14px; font-weight:600;";
-      btn.innerHTML = '<span>大數據整合風險評估</span><small style="opacity:0.85;">AI研判</small>';
-      btn.addEventListener("click", function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (window.state && window.state.code) {
-          window.__activeBigDataCode = String(window.state.code).trim().toUpperCase();
-        }
-        if (typeof window.openBigDataTab === "function") {
-          window.openBigDataTab();
-        } else {
-          const sec = document.getElementById("view-bigdata");
-          if (sec) {
-            sec.style.display = "block";
-            sec.scrollIntoView({ behavior: "smooth" });
-          }
-          if (typeof window.runBigDataRiskAnalysis === "function") {
-            window.runBigDataRiskAnalysis();
-          }
-        }
-      });
-
-      const lastItem = navContainer.querySelector("button:last-of-type, a:last-of-type, .nav-item:last-of-type");
-      if (lastItem && lastItem.parentNode) {
-        lastItem.parentNode.appendChild(btn);
-      } else {
-        navContainer.appendChild(btn);
-      }
-    } catch (_) {}
-  }
-
-  document.addEventListener("DOMContentLoaded", mountBigDataNavButton);
-  window.addEventListener("load", mountBigDataNavButton);
-  setInterval(mountBigDataNavButton, 1200);
 })();
 </script>
 </body>
