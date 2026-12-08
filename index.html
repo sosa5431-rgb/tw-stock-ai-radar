@@ -413,7 +413,7 @@ async function fetchWithTimeout(url, ms) {
 async function syncMacroData(force) {
   try {
     const q = force ? "?force=1" : "";
-    const data = await fetchWithTimeout(getApiBase() + "/api/macro" + q, 7500);
+    const data = await fetchWithTimeout(getApiBase() + "/api/macro" + q, 25000);
     if (data && data.ok) {
       state.macroData = data;
       renderMacroStrip();
@@ -427,7 +427,7 @@ async function syncPublicMarketData(code, force) {
   if (badge) badge.textContent = "資料源：同步公開資料中...";
   try {
     const q = force ? "&force=1" : "";
-    const data = await fetchWithTimeout(getApiBase() + "/api/stock?code=" + encodeURIComponent(clean) + q, 8500);
+    const data = await fetchWithTimeout(getApiBase() + "/api/stock?code=" + encodeURIComponent(clean) + q, 25000);
     if (data && data.ok && typeof data.base === "number" && data.base > 0) {
       applyPayloadToOverride(clean, data);
       state.sourceLabel = data.source || "真實公開資料";
@@ -446,7 +446,7 @@ async function syncWatchlistBatch(force) {
   try {
     const query = encodeURIComponent(state.watchlist.join(","));
     const q = force ? "&force=1" : "";
-    const res = await fetchWithTimeout(getApiBase() + "/api/batch?codes=" + query + q, 10000);
+    const res = await fetchWithTimeout(getApiBase() + "/api/batch?codes=" + query + q, 25000);
     let updatedCount = 0;
     if (res && res.ok && res.items) {
       Object.keys(res.items).forEach(c => {
