@@ -2113,11 +2113,6 @@ function runBigDataRiskAnalysis() {
   }
 
   async function fetchBackendBigDataRisk(targetCode) {
-    const baseProfile = BIGDATA_PROFILES[targetCode];
-    const queryKeyword = baseProfile ? (targetCode + " " + baseProfile.name.split(" ")[0]) : targetCode;
-    const rssUrl = "https://news.google.com/rss/search?q=" + encodeURIComponent(queryKeyword + " 股市 OR 財報") + "&hl=zh-TW&gl=TW&ceid=TW:zh-Hant";
-
-    // 通道 1：同源或自訂後端 /api/bigdata-risk
     const baseCandidates = [];
     if (window.BIGDATA_API_BASE) {
       baseCandidates.push(String(window.BIGDATA_API_BASE).replace(/\/+$/, ""));
@@ -2125,76 +2120,24 @@ function runBigDataRiskAnalysis() {
     if (window.location && /^https?:\/\//i.test(window.location.origin)) {
       baseCandidates.push(window.location.origin);
     }
+
     for (let i = 0; i < baseCandidates.length; i++) {
       const endpoint = baseCandidates[i] + "/api/bigdata-risk?ticker=" + encodeURIComponent(targetCode);
       try {
-        const res = await fetch(endpoint, { method: "GET", headers: { "Accept": "application/json" } });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && Array.isArray(data.signals) && data.signals.length > 0) {
-            return { signals: data.signals, source: "後端 /api/bigdata-risk" };
-          }
+        const res = await fetch(endpoint, {
+          method: "GET",
+          cache: "no-store",
+          headers: { "Accept": "application/json" }
+        });
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (data && Array.isArray(data.signals) && data.signals.length > 0) {
+          return { signals: data.signals, source: "後端 /api/bigdata-risk" };
         }
       } catch (_) {}
     }
-
-    // 通道 2：AllOrigins 代理抓取 Google News 原始 RSS XML
-    try {
-      const aoUrl = "https://api.allorigins.win/get?url=" + encodeURIComponent(rssUrl);
-      const res = await fetch(aoUrl);
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.contents) {
-          const parsedSignals = parseGoogleRssXml(data.contents, targetCode);
-          if (parsedSignals.length > 0) {
-            return { signals: parsedSignals, source: "Google News XML 多源備援通道" };
-          }
-        }
-      }
-    } catch (_) {}
-
-    // 通道 3：rss2json 公開閘道備援
-    try {
-      const proxyUrl = "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(rssUrl);
-      const res = await fetch(proxyUrl);
-      if (res.ok) {
-        const json = await res.json();
-        if (json && Array.isArray(json.items) && json.items.length > 0) {
-          const fetchedSignals = json.items.slice(0, 3).map(function(item) {
-            return scoreHeadlineText(
-              String(item.title || "").trim(),
-              item.author || "Google News 財經即時新聞",
-              item.link,
-              "【B層即時新聞】",
-              targetCode
-            );
-          });
-          return { signals: fetchedSignals, source: "rss2json 財經新聞閘道" };
-        }
-      }
-    } catch (_) {}
-
     return null;
   }
-
-  function buildFallbackPulseSignal(targetCode, doneTime) {
-    const codeUpper = String(targetCode || "NVDA").toUpperCase();
-    const sec = new Date().getSeconds();
-    const delta = ((sec % 7) - 3) * 2;
-    const pts = delta === 0 ? 3 : delta;
-    return {
-      channel: "財經訊息",
-      title: "【A層即時脈動】" + codeUpper + " 盤中／盤後即時風險脈動校準（" + doneTime + "）",
-      stance: pts > 0 ? "看漲支撐" : "震盪警戒",
-      credibility: "中（即時系統脈動與權重校準）",
-      credibilityLevel: "mid",
-      impactScore: (pts > 0 ? "+" : "") + pts,
-      critique: "【A層・即時脈動校準】於 " + doneTime + " 執行即時權重校準，結合標的現有核心事件庫與可信度倍率重算多空機率與整合風險指數；若已啟動後端 /api/bigdata-risk 或外部新聞源可即時回傳，將自動疊加最新新聞標題。",
-      sourceLabel: "玩樂生活台股智研 A+B 雙引擎",
-      keyUrl: "https://tw.stock.yahoo.com/quote/" + encodeURIComponent(codeUpper)
-    };
-  }
-
   window.syncBigDataABNow = async function() {
     const targetCode = String(window.__activeBigDataCode || ((window.state && window.state.code) || "NVDA")).trim().toUpperCase();
     window.__activeBigDataCode = targetCode;
