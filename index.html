@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8" />
@@ -157,6 +157,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="台股智研" />
+<style id="mobile-rwd-fix">
+@media (max-width: 768px) {
+  body { overflow-x: hidden; }
+  .sidebar, aside, nav.sidebar { width: 100% !important; max-width: 100% !important; height: auto !important; position: static !important; }
+  .main, .content, main { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; padding: 10px !important; }
+  table { display: block; overflow-x: auto; white-space: nowrap; }
+}
+</style>
 </head>
 <body>
   <aside>
@@ -1244,6 +1252,14 @@ function exportFullHtmlReport(st) {
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="台股智研" />
+<style id="mobile-rwd-fix">
+@media (max-width: 768px) {
+  body { overflow-x: hidden; }
+  .sidebar, aside, nav.sidebar { width: 100% !important; max-width: 100% !important; height: auto !important; position: static !important; }
+  .main, .content, main { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; padding: 10px !important; }
+  table { display: block; overflow-x: auto; white-space: nowrap; }
+}
+</style>
 </head><body>" +
     "<h2>玩樂生活台股智研 — 盤後風險與價值複盤報告（" + st.code + " " + st.name + "）</h2>" +
     "<p><strong>資料交易日：</strong>" + (st.tradeDate || "未同步") + "｜<strong>資料來源：</strong>" + (st.source || state.sourceLabel) + "｜<strong>全球宏觀風險：</strong>" + gRisk + "</p>" +
@@ -1255,6 +1271,9 @@ function exportFullHtmlReport(st) {
     "<p><strong>K線標註紀錄：</strong>" + drawText + "</p>" +
     "<p><strong>策略回測摘要：</strong>停損 " + state.stopLossPct + "% / 停利 " + state.takeProfitPct + "% / 持有 " + state.holdDays + " 天｜勝率估算 " + bt.winRate + "%｜期望值 " + bt.expRet + "%｜最大回撤 -" + bt.maxDd + "%</p>" +
     "<h3>自選股盤後掃描清單</h3><table><thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲幅</th><th>三大法人</th><th>風險分數</th><th>綜合評分</th><th>20日支撐/壓力</th><th>主力語意</th></tr></thead><tbody>" + watchRows + "</tbody></table><script>
+
+</script>
+<script>
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -1341,6 +1360,9 @@ window.onresize = () => renderAll();
 renderAll();
 setTimeout(() => { syncMacroData(false); syncPublicMarketData(state.code, false); }, 200);
 setTimeout(() => { syncWatchlistBatch(false); }, 1000);
+</script>
+<script>
+
 </script>
 <script>
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
