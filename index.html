@@ -460,9 +460,24 @@ async function syncWatchlistBatch(force) {
     state.sourceLabel = updatedCount > 0
       ? "真實公開資料 (" + updatedCount + "/" + state.watchlist.length + " 檔已同步)"
       : "尚未連線後端服務";
-  } catch (_) {
-    state.sourceLabel = "尚未連線後端服務";
-  }
+    } catch (_) {
+      let fallbackCount = 0;
+      if (Array.isArray(state.watchlist) && state.watchlist.length > 0) {
+        const qSingle = force ? "&force=1" : "";
+        for (const code of state.watchlist) {
+          try {
+            const d = await fetchWithTimeout(getApiBase() + "/api/stock?code=" + encodeURIComponent(code) + qSingle, 12000);
+            if (d && d.ok && typeof d.base === "number" && d.base > 0) {
+              applyPayloadToOverride(code, d);
+              fallbackCount += 1;
+            }
+          } catch (__) {}
+        }
+      }
+      state.sourceLabel = fallbackCount > 0
+        ? "已同步公開資料 (" + fallbackCount + "/" + state.watchlist.length + " 檔已同步)"
+        : "尚未連線後端服務（請確認 server.py 已啟動）";
+    }
   saveState();
   renderAll();
 }
