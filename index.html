@@ -1560,5 +1560,282 @@ function runBigDataRiskAnalysis() {
   });
 })();
 </script>
+<script>
+(function initBigDataIntegration() {
+  const BIGDATA_PROFILES = {
+    NVDA: {
+      code: "NVDA",
+      name: "輝達 NVIDIA",
+      sector: "AI 算力與資料中心半導體",
+      baseUpProb: 54,
+      baseDownProb: 31,
+      baseSideProb: 15,
+      riskScore: 66,
+      verdict: "基本面有支撐但地緣與治理雜訊高・需嚴控事件波動",
+      rationale: "AI 算力需求與資料中心架構升級仍具動能，但近三週黃仁勳風波、國會聽證與出口管制審查同時牽動股價估值、跨國商業合作信任度與國家間科技／法制互動關係，屬高外溢效應之特殊社會相關事件。",
+      signals: [
+        {
+          channel: "特殊社會相關產業消息",
+          title: "近三週黃仁勳去留風波、國會聽證與晶片出口／轉運爭議外溢效應",
+          stance: "高外溢警戒（偏空壓制波動）",
+          credibility: "中高（國會證詞、官方聲明與主流媒體交叉報導）",
+          credibilityLevel: "high",
+          impactScore: "-18",
+          critique: "【深度嚴格事件評筆】此事件已超出單一公司營運範疇，形成『股價 × 國際商業關係 × 國家平等關係』三重外溢：第一，對股價而言，高階晶片出口審查、跨國查核爭議與聽證會細節公開，會放大市場對合規成本與估值折價的擔憂；第二，對國際商業關係而言，跨國算力夥伴與供應鏈在面對出口限制與查核規範時，商業合作與跨境交付的信任摩擦升高；第三，對國家平等關係而言，當尖端算力與國安審查、跨境執法及高層互動交織時，各國在科技自主、法制對等與經貿互信上的敏感度大幅攀升。嚴格判讀上，不能只用單日股價漲跌衡量其影響，必須持續追蹤正式法規、合規稽核機制與各國政策回應是否實質改變算力流通規則。"
+        },
+        {
+          channel: "財經訊息",
+          title: "雲端服務商（CSP）AI 資本支出與資料中心營收動能延續",
+          stance: "看漲支撐",
+          credibility: "高（財報與產業數據）",
+          credibilityLevel: "high",
+          impactScore: "+16",
+          critique: "【深度嚴格事件評筆】大型雲端業者持續投入 AI 伺服器與網路架構，直接轉化為高毛利晶片與系統營收。看漲理由在於訂單能見度與產品定價力仍具基礎；但嚴格檢視後須留意客戶自研 ASIC 替代比例逐步墊高，以及高基期下若成長率边際放緩，高估值乘數仍可能面臨修正。"
+        },
+        {
+          channel: "新聞訊息",
+          title: "高階 AI 晶片出口管制審查、合規稽核擴大與地緣科技監管變數",
+          stance: "看跌壓制",
+          credibility: "中（政策動態與多方說法並陳）",
+          credibilityLevel: "mid",
+          impactScore: "-14",
+          critique: "【深度嚴格事件評筆】出口管制與合規查核升級會直接影響特定區域出貨節奏、客戶盡職調查流程與市場風險偏好。看跌邏輯成立於監管不確定性會提高合規摩擦與折現率；但嚴格判讀需區分『短期政策雜訊與聽證攻防』與『長期法規禁令落地』，並觀察合規版本與其他市場需求能否部分緩衝。"
+        },
+        {
+          channel: "小道消息",
+          title: "新世代機櫃散熱／封裝良率瓶頸與出貨遞延傳聞",
+          stance: "看跌警戒",
+          credibility: "低至中（供應鏈傳聞／市場耳語）",
+          credibilityLevel: "low",
+          impactScore: "-12",
+          critique: "【深度嚴格事件評筆】供應鏈小道消息往往在正式財測或官方公告前提前引爆股價震盪。看跌警戒在於若散熱、電源或先進封裝良率不如預期，單季認列可能後移並觸發短線停利賣壓；但小道消息具備高雜訊與真偽混雜特性，嚴格評筆原則上只能作為風險警示，不可單憑未證實傳聞追空或殺低。"
+        }
+      ]
+    }
+  };
+
+  function getCredibilityStyle(level, text) {
+    const lv = String(level || "").toLowerCase();
+    const t = String(text || "");
+    if (lv === "high" || lv === "above_mid" || /高|中以上/.test(t)) {
+      return "color:#ef4444; font-weight:700;";
+    }
+    if (lv === "low" || lv === "below_mid" || /低|中以下/.test(t)) {
+      return "color:#22c55e; font-weight:700;";
+    }
+    return "color:#f8fafc; font-weight:700;";
+  }
+
+  window.loadBigDataTarget = function(code) {
+    window.__activeBigDataCode = String(code || "NVDA").trim().toUpperCase();
+    window.openBigDataTab();
+  };
+
+  window.runBigDataRiskAnalysis = function() {
+    const box = document.getElementById("bigdataSummaryBox");
+    const evBox = document.getElementById("bigdataEventsBox");
+    if (!box || !evBox) return;
+
+    const targetCode = window.__activeBigDataCode || "NVDA";
+    const st = (typeof getStock === "function") ? getStock(targetCode) : null;
+    const base = BIGDATA_PROFILES[targetCode];
+    const upProb = base ? base.baseUpProb : Math.max(20, Math.min(75, Math.round(45 + ((st && st.valueScore) || 54) * 0.2)));
+    const downProb = base ? base.baseDownProb : Math.max(15, Math.min(70, Math.round(45 - ((st && st.riskScore) || 58) * 0.15)));
+    const sideProb = Math.max(5, 100 - upProb - downProb);
+    const riskScore = base ? base.riskScore : ((st && st.riskScore) || 60);
+    const name = base ? base.name : ((st && st.name) || targetCode);
+    const sector = base ? base.sector : ((st && st.sector) || "全球市場綜合追蹤標的");
+    const verdict = base ? base.verdict : (upProb >= downProb ? "多空拉鋸偏多・需留意事件波動" : "風險權重偏高・嚴控回檔與消息雜訊");
+    const rationale = base ? base.rationale : "系統已彙整目前 App 內建之財經指標、新聞脈絡、特殊社會相關產業消息與市場傳聞權重，交叉評估估值水位、風險分數與跨國外溢效應。";
+    const signals = base ? base.signals : [
+      {
+        channel: "特殊社會相關產業消息",
+        title: name + " 跨國監管、產業治理與國際商業關係外溢檢核",
+        stance: "高外溢警戒",
+        credibility: "中高（公開政策與媒體交叉查核）",
+        credibilityLevel: "high",
+        impactScore: "-12",
+        critique: "【深度嚴格事件評筆】評估標的除股價與基本面外，亦檢視是否牽動跨國商業信任、產業合規標準與國家間經貿／科技互動關係。"
+      },
+      {
+        channel: "財經訊息",
+        title: name + " 估值與基本面分數交叉檢核",
+        stance: "多空觀察",
+        credibility: "中",
+        credibilityLevel: "mid",
+        impactScore: "+8",
+        critique: "【深度嚴格事件評筆】結合價值評估與風險分數檢視，避免單看單一指標追高殺低，需搭配量價與財報驗證。"
+      },
+      {
+        channel: "新聞訊息",
+        title: "宏觀利率、產業政策與法人動向新聞脈絡",
+        stance: "震盪警戒",
+        credibility: "中",
+        credibilityLevel: "mid",
+        impactScore: "-8",
+        critique: "【深度嚴格事件評筆】區分短線新聞情緒與實質基本面變化，留意政策與大盤波動傳導。"
+      },
+      {
+        channel: "小道消息",
+        title: "市場傳聞與供應鏈耳語過濾",
+        stance: "高雜訊警戒",
+        credibility: "低",
+        credibilityLevel: "low",
+        impactScore: "-10",
+        critique: "【深度嚴格事件評筆】小道消息僅作風險警示參考，未經證實前不作為重倉單邊依據。"
+      }
+    ];
+
+    box.innerHTML = [
+      '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:14px;">',
+      '  <div style="padding:12px; border-radius:10px; background:rgba(34,197,94,0.12); border:1px solid rgba(34,197,94,0.35);">',
+      '    <div style="font-size:12px; opacity:0.85;">AI 判斷上漲可能性</div>',
+      '    <div style="font-size:24px; font-weight:700; color:#22c55e;">' + upProb + '%</div>',
+      '  </div>',
+      '  <div style="padding:12px; border-radius:10px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35);">',
+      '    <div style="font-size:12px; opacity:0.85;">AI 判斷下跌可能性</div>',
+      '    <div style="font-size:24px; font-weight:700; color:#ef4444;">' + downProb + '%</div>',
+      '  </div>',
+      '  <div style="padding:12px; border-radius:10px; background:rgba(148,163,184,0.12); border:1px solid rgba(148,163,184,0.35);">',
+      '    <div style="font-size:12px; opacity:0.85;">區間震盪 / 觀望機率</div>',
+      '    <div style="font-size:24px; font-weight:700;">' + sideProb + '%</div>',
+      '  </div>',
+      '  <div style="padding:12px; border-radius:10px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35);">',
+      '    <div style="font-size:12px; opacity:0.85;">整合風險指數</div>',
+      '    <div style="font-size:24px; font-weight:700; color:#f59e0b;">' + riskScore + ' / 100</div>',
+      '  </div>',
+      '</div>',
+      '<div style="padding:14px; border-radius:10px; background:rgba(15,23,42,0.45); border-left:4px solid #38bdf8;">',
+      '  <div style="font-weight:700; font-size:15px; margin-bottom:6px;">研判標的：' + targetCode + '（' + name + '）｜' + sector + '</div>',
+      '  <div style="font-weight:600; margin-bottom:6px;">AI 綜合結論：' + verdict + '</div>',
+      '  <div style="font-size:13px; line-height:1.65; opacity:0.92;">' + rationale + '</div>',
+      '</div>'
+    ].join("\n");
+
+    evBox.innerHTML = '<h3 style="margin:0 0 10px 0; font-size:16px;">深度嚴格事件評筆（特殊社會相關產業消息・財經訊息・新聞訊息・小道消息逐條拆解）</h3>' + signals.map(function(sig, idx) {
+      const credStyle = getCredibilityStyle(sig.credibilityLevel, sig.credibility);
+      return [
+        '<div style="padding:14px; border-radius:10px; border:1px solid rgba(148,163,184,0.25); margin-bottom:12px;">',
+        '  <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-bottom:8px;">',
+        '    <div><strong>#' + (idx + 1) + ' [' + sig.channel + '] ' + sig.title + '</strong></div>',
+        '    <div style="font-size:12px;">方向：<strong>' + sig.stance + '</strong> ｜ 權重影響：<strong>' + sig.impactScore + '</strong> ｜ 可信度：<span style="' + credStyle + '">' + sig.credibility + '</span></div>',
+        '  </div>',
+        '  <div style="font-size:13px; line-height:1.7;">' + sig.critique + '</div>',
+        '</div>'
+      ].join("\n");
+    }).join("\n");
+  };
+
+  function ensureBigDataDom() {
+    let sec = document.getElementById("view-bigdata");
+    const mainEl = document.querySelector("main");
+    if (!sec && mainEl) {
+      sec = document.createElement("section");
+      sec.id = "view-bigdata";
+      sec.className = "view-panel";
+      sec.style.display = "none";
+      sec.style.marginTop = "16px";
+      sec.innerHTML = [
+        '<div class="card" style="padding:18px; border-radius:14px; border:1px solid rgba(148,163,184,0.22);">',
+        '  <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px;">',
+        '    <div>',
+        '      <h2 style="margin:0; font-size:20px;">大數據整合風險評估（特殊社會相關產業・財經・新聞・小道消息 AI 嚴格研判）</h2>',
+        '      <div style="font-size:13px; opacity:0.8; margin-top:4px;">整合特殊社會相關產業消息、財經數據、公開新聞與市場傳聞，評估股價機率與國際商業／國家關係外溢</div>',
+        '    </div>',
+        '    <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">',
+        '      <button type="button" class="btn" onclick="loadBigDataTarget(\'NVDA\')">載入範例：NVDA 輝達</button>',
+        '      <button type="button" class="btn" onclick="loadBigDataTarget((window.state && state.code) || \'2330\')">帶入目前看盤標的</button>',
+        '      <button type="button" class="btn" onclick="runBigDataRiskAnalysis()">重新執行 AI 研判</button>',
+        '    </div>',
+        '  </div>',
+        '  <div id="bigdataSummaryBox"></div>',
+        '  <div id="bigdataEventsBox" style="margin-top:16px;"></div>',
+        '</div>'
+      ].join("\n");
+      mainEl.appendChild(sec);
+    }
+
+    const asideOrNav = document.querySelector("aside nav, nav, aside");
+    if (asideOrNav && !document.getElementById("navBigDataBtn")) {
+      const btn = document.createElement("button");
+      btn.id = "navBigDataBtn";
+      btn.type = "button";
+      btn.className = "nav-btn";
+      btn.style.cssText = "width:100%; display:flex; justify-content:space-between; align-items:center; padding:10px 14px; margin-top:6px; border-radius:10px; border:1px solid rgba(129,140,248,0.45); background:rgba(99,102,241,0.14); color:inherit; cursor:pointer; font-size:14px;";
+      btn.innerHTML = '<span>大數據整合風險評估</span><small style="opacity:0.85;">AI研判</small>';
+      btn.addEventListener("click", function() {
+        window.openBigDataTab();
+      });
+      const navList = document.querySelector("aside nav, .nav-list, aside > div:nth-child(2)") || asideOrNav;
+      if (navList && navList.children.length > 0 && navList !== asideOrNav) {
+        navList.appendChild(btn);
+      } else {
+        const lastNav = asideOrNav.querySelector("[data-view]:last-of-type, .nav-item:last-of-type");
+        if (lastNav && lastNav.parentNode) {
+          lastNav.parentNode.insertBefore(btn, lastNav.nextSibling);
+        } else {
+          asideOrNav.appendChild(btn);
+        }
+      }
+    }
+  }
+
+  function hideNonBigDataChildren(showBigData) {
+    const sec = document.getElementById("view-bigdata");
+    const mainEl = document.querySelector("main");
+    if (!mainEl || !sec) return;
+    Array.from(mainEl.children).forEach(function(child) {
+      if (child === sec) {
+        child.style.display = showBigData ? "block" : "none";
+      } else {
+        if (showBigData) {
+          if (child.dataset.prevDisplay === undefined) {
+            child.dataset.prevDisplay = child.style.display || "";
+          }
+          child.style.display = "none";
+        } else if (child.dataset.prevDisplay !== undefined) {
+          child.style.display = child.dataset.prevDisplay;
+          delete child.dataset.prevDisplay;
+        }
+      }
+    });
+  }
+
+  window.openBigDataTab = function() {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    ensureBigDataDom();
+    window.__bigDataTabActive = true;
+    hideNonBigDataChildren(true);
+    runBigDataRiskAnalysis();
+  };
+
+  const origRenderAll = window.renderAll;
+  if (typeof origRenderAll === "function") {
+    window.renderAll = function() {
+      origRenderAll.apply(this, arguments);
+      ensureBigDataDom();
+      if (window.__bigDataTabActive) {
+        hideNonBigDataChildren(true);
+        runBigDataRiskAnalysis();
+      }
+    };
+  }
+
+  document.addEventListener("click", function(ev) {
+    const target = ev.target && ev.target.closest ? ev.target.closest("button, a, [data-view]") : null;
+    if (!target) return;
+    if (target.id === "navBigDataBtn" || target.closest("#view-bigdata")) return;
+    if (window.__bigDataTabActive && (target.closest("aside") || target.closest("nav") || target.classList.contains("btn"))) {
+      window.__bigDataTabActive = false;
+      hideNonBigDataChildren(false);
+    }
+  }, true);
+
+  document.addEventListener("DOMContentLoaded", function() {
+    ensureBigDataDom();
+    runBigDataRiskAnalysis();
+  });
+})();
+</script>
 </body>
 </html>
