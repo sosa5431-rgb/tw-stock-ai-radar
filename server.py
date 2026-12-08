@@ -9,13 +9,15 @@ HOST = "127.0.0.1"
 PORT = 8765
 CACHE_TTL_SEC = 180
 _CACHE = {}
+_NAME_MAP = {}
+_NAME_MAP_TS = 0.0
 
 
 def fetch_json(url: str, timeout: float = 5.0):
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) StockRadarLocal/1.1",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) StockRadarLocal/1.2",
             "Accept": "application/json,text/plain,*/*",
         },
     )
@@ -24,12 +26,46 @@ def fetch_json(url: str, timeout: float = 5.0):
         return json.loads(raw)
 
 
-def get_yahoo_series(code: str):
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.TW?range=3mo&interval=1d"
+def refresh_name_map():
+    global _NAME_MAP, _NAME_MAP_TS
+    now = time.time()
+    if _NAME_MAP and (now - _NAME_MAP_TS) < 3600:
+        return
+    mapping = {}
+    # 上市 TWSE
+    try:
+        rows = fetch_json("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL", timeout=4.0)
+        if isinstance(rows, list):
+            for r in rows:
+                c = str(r.get("Code") or "").strip()
+                n = str(r.get("Name") or "").strip()
+                if c and n:
+                    mapping[c] = n
+    except Exception:
+        pass
+    # 上櫃 TPEx
+    try:
+        rows = fetch_json("https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes", timeout=4.0)
+        if isinstance(rows, list):
+            for r in rows:
+                c = str(r.get("SecuritiesCompanyCode") or "").strip()
+                n = str(r.get("CompanyName") or "").strip()
+                if c and n:
+                    mapping[c] = n
+    except Exception:
+        pass
+    if mapping:
+        _NAME_MAP = mapping
+        _NAME_MAP_TS = now
+
+
+def get_yahoo_series_suffix(code: str, suffix: str):
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.{suffix}?range=3mo&interval=1d"
     data = fetch_json(url)
     result = (data.get("chart") or {}).get("result") or []
     if not result:
         return None
+    meta = result[0].get("meta") or {}
     quote = ((result[0].get("indicators") or {}).get("quote") or [{}])[0]
     closes = quote.get("close") or []
     opens = quote.get("open") or []
@@ -58,9 +94,10 @@ def get_yahoo_series(code: str):
     chg = round(last["close"] - prev["close"], 2)
     pct_val = (chg / prev["close"] * 100) if prev["close"] else 0.0
     pct_str = f"{'+' if chg >= 0 else ''}{pct_val:.2f}%"
-    return {
+    market_tag = "上市" if suffix == "TW" else "上櫃"
+    out = {
         "ok": True,
-        "source": "Python本機代理 -> Yahoo Finance",
+        "source": f"本機代理 -> Yahoo ({market_tag})",
         "code": code,
         "base": last["close"],
         "open": last["open"],
@@ -71,6 +108,22 @@ def get_yahoo_series(code: str):
         "vol": f"{last['vol']:,}",
         "series": series,
     }
+    cn_name = _NAME_MAP.get(code) or meta.get("shortName")
+    if cn_name:
+        out["name"] = str(cn_name).strip()
+    return out
+
+
+def get_yahoo_series(code: str):
+    refresh_name_map()
+    for suffix in ("TW", "TWO"):
+        try:
+            res = get_yahoo_series_suffix(code, suffix)
+            if res and res.get("ok"):
+                return res
+        except Exception:
+            continue
+    return None
 
 
 def get_twse_day_all(code: str):
@@ -99,7 +152,7 @@ def get_twse_day_all(code: str):
             pct_val = (chg / prev_close * 100) if prev_close > 0 else 0.0
             return {
                 "ok": True,
-                "source": "Python本機代理 -> TWSE 證交所盤後",
+                "source": "本機代理 -> TWSE 證交所盤後",
                 "code": code,
                 "name": str(row.get("Name") or code).strip(),
                 "base": close,
@@ -165,7 +218,7 @@ class RadarHandler(SimpleHTTPRequestHandler):
                 c = re.sub(r"[^0-9A-Za-z]", "", part.strip().upper())
                 if c and c not in codes:
                     codes.append(c)
-            items = {c: resolve_code(c) for c in codes[:12]}
+            items = {c: resolve_code(c) for c in codes[:15]}
             self.send_json({"ok": True, "items": items})
             return
 
@@ -180,11 +233,10 @@ class RadarHandler(SimpleHTTPRequestHandler):
 def main():
     server = ThreadingHTTPServer((HOST, PORT), RadarHandler)
     print(f"[STOCK RADAR] Local server running at http://{HOST}:{PORT}/index.html")
-    print("[STOCK RADAR] Press Ctrl+C to stop.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\n[STOCK RADAR] Server stopped.")
+        pass
     finally:
         server.server_close()
 

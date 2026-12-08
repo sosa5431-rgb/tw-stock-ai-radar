@@ -81,9 +81,9 @@
   }
   .stock-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .code-badge { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-weight: 700; font-size: 16px; }
-  input, select {
+  input, select, textarea {
     background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
-    border-radius: 8px; padding: 6px 10px; font-size: 13px;
+    border-radius: 8px; padding: 6px 10px; font-size: 13px; font-family: inherit;
   }
   button.btn {
     background: var(--accent); color: #fff; border: none; border-radius: 8px;
@@ -124,6 +124,10 @@
   .draw-list { display: flex; flex-wrap: wrap; gap: 6px; }
   .news-item { border: 1px solid var(--border); background: var(--panel-2); border-radius: 8px; padding: 10px; cursor: pointer; }
   .news-item:hover { border-color: var(--accent); }
+  .note-box {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
   .foot-note { font-size: 11px; color: var(--muted); text-align: center; padding: 8px 0 18px; }
 </style>
 </head>
@@ -149,7 +153,7 @@
         <strong style="font-size:18px;">台股 AI 儀表板</strong>
         <span class="code-badge" id="activeCode">2330</span>
         <span id="activeName" style="font-weight:700;">台積電</span>
-        <input id="codeInput" type="text" placeholder="輸入代號 (如 2330, 2317)" style="width:140px;" />
+        <input id="codeInput" type="text" placeholder="輸入上市/上櫃代號" style="width:145px;" />
         <button class="btn" id="analyzeBtn">分析</button>
         <button class="btn sec" id="addWatchBtn">+ 加入自選</button>
       </div>
@@ -164,22 +168,31 @@
         <button class="btn sm sec" id="wfBacktestBtn">3. 跑策略回測</button>
         <button class="btn sm" id="wfExportBtn">4. 匯出完整報告</button>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <span class="pill" id="dataSourceBadge">資料源：離線模擬引擎</span>
-        <button class="btn sm sec" id="syncPublicBtn">抓取公開資料</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <span class="pill" id="dataSourceBadge">資料源：準備連線...</span>
+        <button class="btn sm sec" id="syncPublicBtn">更新當前</button>
+        <button class="btn sm sec" id="syncAllWatchBtn">更新全自選</button>
       </div>
     </div>
 
     <div class="quote-strip" id="quoteStrip"></div>
     <div id="viewContainer"></div>
 
+    <div class="note-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <strong style="font-size:13px;" id="noteTitle">盤後複盤筆記（2330 台積電）</strong>
+        <span style="font-size:11px;color:var(--muted);" id="noteSaveStatus">自動儲存於本機，匯出 HTML 報告時自動帶入</span>
+      </div>
+      <textarea id="stockNoteInput" rows="2" placeholder="記錄今日觀察：例如「守穩 20 日線量縮不破，明日開盤觀察支撐承接力道，跌破停損線嚴格執行」..."></textarea>
+    </div>
+
     <div class="foot-note">
-      本系統支援免金鑰公開資料（TWSE / Yahoo Finance）抓取與離線量化模擬自動備援，僅供研究參考，不構成投資建議。
+      本系統支援上市（.TW）與上櫃（.TWO）免金鑰公開資料抓取及離線量化模擬自動備援，僅供個人研究複盤使用，不構成投資建議。
     </div>
   </main>
 
 <script>
-const STORAGE_KEY = "tw_stock_ai_radar_state_v7";
+const STORAGE_KEY = "tw_stock_ai_radar_state_v8";
 const STOCKS = {
   "2330": { name: "台積電", sector: "半導體業", base: 2280, chg: 100, pct: "+4.59%", vol: "67,300", open: 2225, high: 2295, low: 2205, score: 62, signal: "高檔法人買超", pe: 23.2, pb: 8.45, yield: 0.96, eps: 98.27, gross: 66.4, opm: 58.7, npm: 51.1, roe: 36.4, marginUse: 14.2, shortRatio: 6.8, foreignPct: 67.56 },
   "2317": { name: "鴻海", sector: "電腦及週邊", base: 218.5, chg: 4.5, pct: "+2.10%", vol: "84,120", open: 214.0, high: 220.0, low: 213.5, score: 68, signal: "外資回補偏多", pe: 16.4, pb: 1.85, yield: 2.55, eps: 13.32, gross: 6.5, opm: 3.1, npm: 2.4, roe: 11.8, marginUse: 21.5, shortRatio: 9.2, foreignPct: 42.10 },
@@ -240,6 +253,7 @@ let state = Object.assign({
   expandedNewsIdx: 0,
   positionsByCode: {},
   alertRulesByCode: {},
+  notesByCode: {},
   liveOverrideByCode: {},
   sourceLabel: "離線模擬引擎"
 }, saved || {});
@@ -261,6 +275,7 @@ function saveState() {
       holdDays: state.holdDays,
       positionsByCode: state.positionsByCode,
       alertRulesByCode: state.alertRulesByCode,
+      notesByCode: state.notesByCode,
       liveOverrideByCode: state.liveOverrideByCode
     }));
   } catch (_) {}
@@ -278,8 +293,8 @@ function getStock(code) {
     const chg = Number((((hash % 11) - 4) * 1.5).toFixed(1));
     baseObj = {
       code: clean,
-      name: "自訂標的 " + clean,
-      sector: "綜合族群",
+      name: "台股標的 " + clean,
+      sector: "上市/上櫃",
       base: base,
       chg: chg,
       pct: (chg >= 0 ? "+" : "") + ((chg / base) * 100).toFixed(2) + "%",
@@ -321,7 +336,7 @@ async function syncPublicMarketData(code) {
   if (badge) badge.textContent = "資料源：抓取公開資料中...";
   const apiBase = (window.location.port === "8765") ? "" : "http://127.0.0.1:8765";
   try {
-    const data = await fetchWithTimeout(apiBase + "/api/stock?code=" + encodeURIComponent(clean), 6000);
+    const data = await fetchWithTimeout(apiBase + "/api/stock?code=" + encodeURIComponent(clean), 6500);
     if (data && data.ok && typeof data.base === "number" && data.base > 0) {
       const nextOv = {
         base: data.base,
@@ -335,7 +350,7 @@ async function syncPublicMarketData(code) {
       if (data.name) nextOv.name = data.name;
       if (Array.isArray(data.series) && data.series.length >= 10) nextOv.customSeries = data.series;
       state.liveOverrideByCode[clean] = nextOv;
-      state.sourceLabel = data.source || "Python本機代理公開資料";
+      state.sourceLabel = data.source || "本機代理公開資料";
       saveState();
       renderAll();
       return;
@@ -351,7 +366,7 @@ async function syncWatchlistBatch() {
   const apiBase = (window.location.port === "8765") ? "" : "http://127.0.0.1:8765";
   try {
     const query = encodeURIComponent(state.watchlist.join(","));
-    const res = await fetchWithTimeout(apiBase + "/api/batch?codes=" + query, 8000);
+    const res = await fetchWithTimeout(apiBase + "/api/batch?codes=" + query, 9000);
     let updatedCount = 0;
     if (res && res.ok && res.items) {
       Object.keys(res.items).forEach(c => {
@@ -482,7 +497,13 @@ function renderTopAndQuote(st) {
     return '<button class="btn sec sm" style="' + activeStyle + '" data-q="' + c + '">' + c + ' ' + info.name + '</button>';
   }).join("");
   chips.querySelectorAll("button").forEach(b => {
-    b.onclick = () => { state.code = b.dataset.q; state.pendingPt = null; saveState(); renderAll(); };
+    b.onclick = () => {
+      state.code = b.dataset.q;
+      state.pendingPt = null;
+      saveState();
+      renderAll();
+      syncPublicMarketData(state.code);
+    };
   });
 
   const upCls = st.chg >= 0 ? "up" : "down";
@@ -494,6 +515,15 @@ function renderTopAndQuote(st) {
     '<div class="q-item"><small>成交量 (張)</small><strong>' + st.vol + '</strong></div>' +
     '<div class="q-item"><small>開盤 / 最高 / 最低</small><strong>' + st.open + ' / ' + st.high + ' / ' + st.low + '</strong></div>' +
     '<div class="q-item"><small>AI 綜合評分</small><strong>' + st.score + ' / 100</strong></div>';
+
+  document.getElementById("noteTitle").textContent = "盤後複盤筆記（" + st.code + " " + st.name + "）";
+  const noteInput = document.getElementById("stockNoteInput");
+  noteInput.value = state.notesByCode[st.code] || "";
+  noteInput.oninput = () => {
+    state.notesByCode[st.code] = noteInput.value;
+    saveState();
+    document.getElementById("noteSaveStatus").textContent = "已自動保存（" + new Date().toLocaleTimeString() + "）";
+  };
 }
 
 function setupCanvas(canvas, defaultH) {
@@ -998,14 +1028,16 @@ function renderView(st, series) {
 
 function exportFullHtmlReport(st) {
   const bt = calcBacktest(st), lv = getLevels(st), pos = getPosition(st), drawings = getDrawings(st.code);
+  const noteTxt = (state.notesByCode[st.code] || "").trim() || "（尚未填寫盤後觀察筆記）";
   const watchRows = state.watchlist.map(c => {
     const w = getStock(c), wLv = getLevels(w);
     return "<tr><td>" + w.code + "</td><td>" + w.name + "</td><td>" + w.base + "</td><td>" + w.pct + "</td><td>" + w.score + "/100</td><td>" + wLv.sup + " / " + wLv.res + "</td><td>" + w.signal + "</td></tr>";
   }).join("");
   const drawText = drawings.length ? drawings.map(d => d.type === "hline" ? ((d.label || "水平線") + ": " + d.price) : "趨勢線").join("；") : "尚無自訂畫線";
-  const htmlDoc = "<!DOCTYPE html><html lang=\"zh-Hant\"><head><meta charset=\"UTF-8\" /><title>" + st.code + " " + st.name + " 盤後報告</title><style>body{font-family:\"Microsoft JhengHei\",sans-serif;padding:24px;color:#0f172a;line-height:1.6;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;}</style></head><body>" +
+  const htmlDoc = "<!DOCTYPE html><html lang=\"zh-Hant\"><head><meta charset=\"UTF-8\" /><title>" + st.code + " " + st.name + " 盤後報告</title><style>body{font-family:\"Microsoft JhengHei\",sans-serif;padding:24px;color:#0f172a;line-height:1.6;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;}.note{background:#f8fafc;border-left:4px solid #4f46e5;padding:10px 14px;margin:12px 0;}</style></head><body>" +
     "<h2>台股 AI 儀表板 — 盤後完整複盤報告（" + st.code + " " + st.name + "）</h2>" +
     "<p><strong>資料來源：</strong>" + state.sourceLabel + "｜<strong>收盤價：</strong>" + st.base + "（" + st.pct + "）｜<strong>AI 綜合評分：</strong>" + st.score + "/100｜<strong>支撐/壓力：</strong>" + lv.sup + " / " + lv.res + "</p>" +
+    "<div class=\"note\"><strong>盤後複盤筆記：</strong><br/>" + noteTxt.replace(/</g, "&lt;").replace(/\n/g, "<br/>") + "</div>" +
     "<p><strong>基本與估值：</strong>本益比 " + st.pe + " 倍｜淨值比 " + st.pb + " 倍｜殖利率 " + st.yield + "%｜毛利率 " + st.gross + "%｜EPS " + st.eps + " 元</p>" +
     "<p><strong>籌碼與融資券：</strong>融資使用率 " + st.marginUse + "%｜券資比 " + st.shortRatio + "%｜外資持股 " + st.foreignPct + "%</p>" +
     "<p><strong>持倉監控設定：</strong>成本 " + pos.cost + "（" + pos.lots + " 張）｜停損價 " + pos.stopPrice + "｜停利價 " + pos.targetPrice + "</p>" +
@@ -1022,16 +1054,17 @@ function renderAll() {
 }
 
 document.getElementById("analyzeBtn").onclick = () => {
-  const val = document.getElementById("codeInput").value.trim();
+  const val = document.getElementById("codeInput").value.trim().toUpperCase();
   if (val) { state.code = val; state.pendingPt = null; saveState(); renderAll(); syncPublicMarketData(state.code); }
   else renderAll();
 };
 document.getElementById("codeInput").onkeydown = (e) => { if (e.key === "Enter") document.getElementById("analyzeBtn").click(); };
 document.getElementById("addWatchBtn").onclick = () => {
   const clean = state.code.trim().toUpperCase();
-  if (clean && !state.watchlist.includes(clean)) { state.watchlist.push(clean); saveState(); renderAll(); }
+  if (clean && !state.watchlist.includes(clean)) { state.watchlist.push(clean); saveState(); renderAll(); syncPublicMarketData(clean); }
 };
 document.getElementById("syncPublicBtn").onclick = () => syncPublicMarketData(state.code);
+document.getElementById("syncAllWatchBtn").onclick = () => syncWatchlistBatch();
 document.getElementById("wfScanBtn").onclick = () => { state.tab = "report"; saveState(); renderAll(); };
 document.getElementById("wfKlineBtn").onclick = () => { state.tab = "kline"; saveState(); renderAll(); };
 document.getElementById("wfBacktestBtn").onclick = () => { state.tab = "backtest"; saveState(); renderAll(); };
@@ -1054,6 +1087,8 @@ document.getElementById("exportHtmlBtn").onclick = () => exportFullHtmlReport(ge
 
 window.onresize = () => renderAll();
 renderAll();
+// 開機自動向本機代理同步當前標的與自選股公開資料
+setTimeout(() => { syncPublicMarketData(state.code); }, 250);
 </script>
 </body>
 </html>
