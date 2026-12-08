@@ -179,7 +179,7 @@
   </main>
 
 <script>
-const STORAGE_KEY = "tw_stock_ai_radar_state_v6";
+const STORAGE_KEY = "tw_stock_ai_radar_state_v7";
 const STOCKS = {
   "2330": { name: "台積電", sector: "半導體業", base: 2280, chg: 100, pct: "+4.59%", vol: "67,300", open: 2225, high: 2295, low: 2205, score: 62, signal: "高檔法人買超", pe: 23.2, pb: 8.45, yield: 0.96, eps: 98.27, gross: 66.4, opm: 58.7, npm: 51.1, roe: 36.4, marginUse: 14.2, shortRatio: 6.8, foreignPct: 67.56 },
   "2317": { name: "鴻海", sector: "電腦及週邊", base: 218.5, chg: 4.5, pct: "+2.10%", vol: "84,120", open: 214.0, high: 220.0, low: 213.5, score: 68, signal: "外資回補偏多", pe: 16.4, pb: 1.85, yield: 2.55, eps: 13.32, gross: 6.5, opm: 3.1, npm: 2.4, roe: 11.8, marginUse: 21.5, shortRatio: 9.2, foreignPct: 42.10 },
@@ -572,6 +572,20 @@ function drawKlineCanvas(canvas, series, extra) {
     }
     ctx.restore();
   });
+  if (opt.hover) {
+    const hx = Math.max(padL, Math.min(w - padR, opt.hover.x));
+    const hy = Math.max(padT, Math.min(padT + plotH, opt.hover.y));
+    const hoverPrice = (rawMax - ((hy - padT) / plotH) * span).toFixed(2);
+    ctx.save();
+    ctx.strokeStyle = "rgba(226,232,240,0.45)";
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath(); ctx.moveTo(padL, hy); ctx.lineTo(w - padR, hy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, padT + plotH); ctx.stroke();
+    ctx.fillStyle = "#22d3ee";
+    ctx.font = "11px sans-serif";
+    ctx.fillText("游標價位：" + hoverPrice, padL + 6, padT + plotH + 18);
+    ctx.restore();
+  }
 }
 
 function drawBarCanvas(canvas, labels, values, title) {
@@ -660,12 +674,19 @@ function renderView(st, series) {
       '<canvas id="klineWorkCanvas" style="height:320px;"></canvas>' +
       '<div class="draw-list">' + (drawChips || '<span style="font-size:12px;color:var(--muted);">尚無自訂畫線，可點「一鍵畫支撐/壓力」或直接點擊圖表繪製。</span>') + '</div>' +
       '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--muted);">' +
-      '<span>提示：目前標的畫線會自動保存；點「×」可單條移除。</span>' +
+      '<span>提示：移動滑鼠可看十字游標價位；畫線會自動保存。</span>' +
       '<button class="btn sm" id="goBacktestFromKline">畫完去跑策略回測 →</button></div></div>';
 
     const c = document.getElementById("klineWorkCanvas");
-    const redraw = () => drawKlineCanvas(c, series, { range: state.kRange, drawings: drawings, sup: sup, res: res, showMa20: state.showMa20 });
+    let hoverPt = null;
+    const redraw = () => drawKlineCanvas(c, series, { range: state.kRange, drawings: drawings, sup: sup, res: res, showMa20: state.showMa20, hover: hoverPt });
     redraw();
+    c.onmousemove = (e) => {
+      const r = c.getBoundingClientRect();
+      hoverPt = { x: e.clientX - r.left, y: e.clientY - r.top };
+      redraw();
+    };
+    c.onmouseleave = () => { hoverPt = null; redraw(); };
     c.onclick = (e) => {
       const r = c.getBoundingClientRect();
       const rx = (e.clientX - r.left) / r.width, ry = (e.clientY - r.top) / r.height;
@@ -695,6 +716,49 @@ function renderView(st, series) {
     document.getElementById("mClear").onclick = () => { state.drawingsByCode[st.code] = []; state.pendingPt = null; saveState(); renderView(st, series); };
     document.getElementById("rangeSel").onchange = (e) => { state.kRange = Number(e.target.value); saveState(); redraw(); };
     document.getElementById("goBacktestFromKline").onclick = () => { state.tab = "backtest"; saveState(); renderAll(); };
+    return;
+  }
+
+  if (state.tab === "momentum") {
+    const volBars = series.slice(-6).map(d => d.vol);
+    const volLabels = ["D-5", "D-4", "D-3", "D-2", "D-1", "今日"];
+    vc.innerHTML =
+      '<div class="grid-2">' +
+      '<div class="card"><div class="card-title"><span>主力動能與近 6 日成交量（' + st.code + ' ' + st.name + '）</span><span class="pill">' + st.signal + '</span></div>' +
+      '<canvas id="momCanvas"></canvas>' +
+      '<div class="kpi-row"><span class="pill">今日量能：<strong>' + st.vol + ' 張</strong></span><span class="pill">動能評分：<strong>' + st.score + ' / 100</strong></span><span class="pill">支撐區：<strong>' + sup + '</strong></span></div></div>' +
+      '<div class="card"><div class="card-title"><span>量價動能判讀重點</span><span class="pill">盤後觀察</span></div>' +
+      '<table><thead><tr><th>動能項目</th><th>判讀結論</th></tr></thead><tbody>' +
+      '<tr><td>量價配合</td><td>' + (st.chg >= 0 ? "價漲量溫和放大，短線買盤延續" : "價跌量縮整理，觀察支撐承接力") + '</td></tr>' +
+      '<tr><td>關鍵壓力位</td><td><strong>' + res + '</strong>（突破需量能配合）</td></tr>' +
+      '<tr><td>關鍵支撐位</td><td><strong>' + sup + '</strong>（守穩偏多、跌破轉防守）</td></tr>' +
+      '<tr><td>建議動作</td><td>搭配「K線工作台」畫出支撐壓力，再至「策略回測」驗證停損停利。</td></tr>' +
+      '</tbody></table></div></div>';
+    drawLineAndBarCanvas(document.getElementById("momCanvas"), volLabels, volBars, [st.score - 6, st.score - 3, st.score + 2, st.score - 4, st.score + 1, st.score], st.code + " 成交量(千張) vs 動能分數");
+    return;
+  }
+
+  if (state.tab === "aijudge") {
+    const techScore = Math.min(95, Math.max(35, st.score + 4));
+    const chipScore = Math.min(95, Math.max(35, st.score - 2));
+    const fundScore = Math.min(95, Math.max(35, Math.round(55 + (st.roe - 10) * 0.8)));
+    const valScore = Math.min(95, Math.max(35, Math.round(78 - (st.pe - 12) * 1.2)));
+    vc.innerHTML =
+      '<div class="grid-2">' +
+      '<div class="card"><div class="card-title"><span>AI 多維度決策核心（' + st.code + ' ' + st.name + '）</span><span class="pill bull">綜合 ' + st.score + ' 分</span></div>' +
+      '<table><thead><tr><th>評估維度</th><th>分數</th><th>重點摘要</th></tr></thead><tbody>' +
+      '<tr><td>技術動能</td><td><strong>' + techScore + '</strong></td><td>現價 ' + st.base + '，支撐 ' + sup + '／壓力 ' + res + '</td></tr>' +
+      '<tr><td>法人籌碼</td><td><strong>' + chipScore + '</strong></td><td>外資持股 ' + st.foreignPct + '%，融資使用率 ' + st.marginUse + '%</td></tr>' +
+      '<tr><td>基本體質</td><td><strong>' + fundScore + '</strong></td><td>ROE ' + st.roe + '%，毛利率 ' + st.gross + '%，EPS ' + st.eps + '</td></tr>' +
+      '<tr><td>估值位階</td><td><strong>' + valScore + '</strong></td><td>本益比 ' + st.pe + ' 倍，殖利率 ' + st.yield + '%</td></tr>' +
+      '</tbody></table></div>' +
+      '<div class="card"><div class="card-title"><span>AI 執行策略建議</span><button class="btn sm" id="aiToBtBtn">前往策略回測 →</button></div>' +
+      '<div style="font-size:13px;line-height:1.7;">' +
+      '<p><strong>核心判讀：</strong>' + st.name + '（' + st.code + '）目前呈現「' + st.signal + '」，綜合評分 ' + st.score + '/100。</p>' +
+      '<p><strong>操作節奏：</strong>若回測支撐 <strong>' + sup + '</strong> 出現止穩訊號，可依個人風險承受度分批佈局；若向上挑戰 <strong>' + res + '</strong> 量能不足，則留意短線高檔震盪。</p>' +
+      '<p style="color:var(--muted);font-size:12px;">風險提醒：所有數值與回測皆為量化輔助參考，務必設定嚴格停損。</p>' +
+      '</div></div></div>';
+    document.getElementById("aiToBtBtn").onclick = () => { state.tab = "backtest"; saveState(); renderAll(); };
     return;
   }
 
