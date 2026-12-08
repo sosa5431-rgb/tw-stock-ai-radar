@@ -2113,60 +2113,95 @@ function runBigDataRiskAnalysis() {
   }
 
   async function fetchBackendBigDataRisk(targetCode) {
-    const baseCandidates = [];
-    if (window.BIGDATA_API_BASE) {
-      baseCandidates.push(String(window.BIGDATA_API_BASE).replace(/\/+$/, ""));
-    }
+    const baseProfile = BIGDATA_PROFILES[targetCode];
+    const queryKeyword = baseProfile ? (targetCode + " " + baseProfile.name.split(" ")[0]) : targetCode;
+
+    // 1. 若為本機 8765 伺服器，優先呼叫 Python 後端 /api/bigdata-risk
     const host = (window.location && window.location.hostname) || "";
     const isLocal = host === "127.0.0.1" || host === "localhost";
-    if ((isLocal || window.ENABLE_BACKEND_BIGDATA === true) && window.location && /^https?:\/\//i.test(window.location.origin)) {
-      baseCandidates.push(window.location.origin);
-    }
-
-    for (let i = 0; i < baseCandidates.length; i++) {
-      const endpoint = baseCandidates[i] + "/api/bigdata-risk?ticker=" + encodeURIComponent(targetCode);
+    if (isLocal || window.BIGDATA_API_BASE) {
+      const apiBase = window.BIGDATA_API_BASE ? String(window.BIGDATA_API_BASE).replace(/\/+$/, "") : window.location.origin;
       try {
-        const res = await fetch(endpoint, {
-          method: "GET",
-          cache: "no-store",
-          headers: { "Accept": "application/json" }
-        });
-        if (!res.ok) continue;
-        const data = await res.json();
-        if (data && Array.isArray(data.signals) && data.signals.length > 0) {
-          return { signals: data.signals, source: "後端 /api/bigdata-risk" };
+        const res = await fetch(apiBase + "/api/bigdata-risk?ticker=" + encodeURIComponent(targetCode), { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.signals) && data.signals.length > 0) {
+            return { signals: data.signals.slice(0, 3), source: "Python 後端即時新聞引擎" };
+          }
         }
       } catch (_) {}
     }
+
+    // 2. 線上環境直接透過支援 CORS 的 rss2json 閘道抓取 Google News 最新 3 則財經新聞（含自動重試）
+    const rssUrl = "https://news.google.com/rss/search?q=" + encodeURIComponent(queryKeyword + " 股市 OR 財報 OR 產業") + "&hl=zh-TW&gl=TW&ceid=TW:zh-Hant";
+    const proxyUrl = "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(rssUrl);
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const res = await fetch(proxyUrl, { cache: "no-store" });
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.status === "ok" && Array.isArray(json.items) && json.items.length > 0) {
+            const fetchedSignals = json.items.slice(0, 3).map(function(item) {
+              return scoreHeadlineText(
+                String(item.title || "").trim(),
+                item.author || "Google News 即時財經新聞",
+                item.link,
+                "【即時新聞】",
+                targetCode
+              );
+            });
+            return { signals: fetchedSignals, source: "Google News 即時財經搜尋（最新 3 則）" };
+          }
+        }
+      } catch (_) {}
+      if (attempt === 1) {
+        await new Promise(function(r) { setTimeout(r, 450); });
+      }
+    }
+
     return null;
   }
+
+  window.resetAndRecomputeBaseline = function() {
+    const targetCode = String(window.__activeBigDataCode || ((window.state && window.state.code) || "NVDA")).trim().toUpperCase();
+    window.__activeBigDataCode = targetCode;
+    window.__liveExtraSignalsByCode = window.__liveExtraSignalsByCode || {};
+    delete window.__liveExtraSignalsByCode[targetCode];
+    window.__skipAppNewsOnce = true;
+
+    const nowStr = new Date().toLocaleTimeString("zh-TW", { hour12: false });
+    window.__liveEngineStatusText = "📌 [" + nowStr + "] 基準事件＋盤面重算完成（標的：" + targetCode + "・已清空外部新聞疊加，僅以 4 則核心事件＋盤面估值重算）";
+    window.runBigDataRiskAnalysis();
+  };
+
   window.syncBigDataABNow = async function() {
     const targetCode = String(window.__activeBigDataCode || ((window.state && window.state.code) || "NVDA")).trim().toUpperCase();
     window.__activeBigDataCode = targetCode;
+    window.__skipAppNewsOnce = false;
+
     const nowStr = new Date().toLocaleTimeString("zh-TW", { hour12: false });
-    window.__liveEngineStatusText = "⏳ [" + nowStr + "] 正在執行 A+B 即時抓取與 AI 權重重算（標的：" + targetCode + "）...";
+    window.__liveEngineStatusText = "⏳ [" + nowStr + "] 正在連線搜尋 " + targetCode + " 最新即時新聞與盤面數據...";
     window.runBigDataRiskAnalysis();
 
-    let aSignals = extractLiveAppNewsSignals(targetCode);
+    const aSignals = extractLiveAppNewsSignals(targetCode);
     const bResult = await fetchBackendBigDataRisk(targetCode);
     const doneTime = new Date().toLocaleTimeString("zh-TW", { hour12: false });
-
-    if (!Array.isArray(aSignals) || aSignals.length === 0) {
-      aSignals = [buildFallbackPulseSignal(targetCode, doneTime)];
-    }
 
     window.__liveExtraSignalsByCode = window.__liveExtraSignalsByCode || {};
     if (bResult && Array.isArray(bResult.signals) && bResult.signals.length > 0) {
       window.__liveExtraSignalsByCode[targetCode] = bResult.signals.concat(aSignals);
-      window.__liveEngineStatusText = "✅ [" + doneTime + "] A+B 雙引擎同步完成：已抓入 " + bResult.signals.length + " 則外部新聞（" + bResult.source + "）＋ " + aSignals.length + " 則盤面／脈動指標並重算機率";
-    } else {
+      window.__liveEngineStatusText = "✅ [" + doneTime + "] A+B 即時抓取與 AI 估算完成：已真實抓入 " + bResult.signals.length + " 則即時新聞（" + bResult.source + "）＋ " + aSignals.length + " 則盤面快訊並重算機率";
+    } else if (aSignals.length > 0) {
       window.__liveExtraSignalsByCode[targetCode] = aSignals;
-      window.__liveEngineStatusText = "✅ [" + doneTime + "] A 層即時引擎重算完成：已併入 " + aSignals.length + " 則盤面／脈動指標並更新機率";
+      window.__liveEngineStatusText = "✅ [" + doneTime + "] A 層即時估算完成：外部新聞閘道暫時忙碌，已併入 " + aSignals.length + " 則 App 盤面／快訊重算";
+    } else {
+      delete window.__liveExtraSignalsByCode[targetCode];
+      window.__liveEngineStatusText = "⚠️ [" + doneTime + "] 外部新聞閘道暫時限流（未產生假脈動），目前維持 " + targetCode + " 核心 4 則基準事件估算";
     }
 
     window.runBigDataRiskAnalysis();
   };
-
   window.loadBigDataTarget = function(code) {
     window.__activeBigDataCode = String(code || "NVDA").trim().toUpperCase();
     window.openBigDataTab();
@@ -2234,7 +2269,7 @@ function runBigDataRiskAnalysis() {
       }
     ];
 
-    const liveExtras = (window.__liveExtraSignalsByCode && window.__liveExtraSignalsByCode[targetCode]) || extractLiveAppNewsSignals(targetCode);
+    const liveExtras = window.__skipAppNewsOnce ? [] : ((window.__liveExtraSignalsByCode && window.__liveExtraSignalsByCode[targetCode]) || []);
     const rawSignals = coreSignals.concat(liveExtras);
 
     let posRaw = 0, negRaw = 0, weightedNet = 0;
