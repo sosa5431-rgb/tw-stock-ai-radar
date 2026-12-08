@@ -1246,7 +1246,7 @@ function exportFullHtmlReport(st) {
     return "<tr><td>" + w.code + "</td><td>" + w.name + "</td><td>" + w.base + "</td><td>" + w.pct + "</td><td>" + wInst + "</td><td>" + (w.riskScore || "—") + "</td><td>" + w.score + "/100</td><td>" + wLv.sup + " / " + wLv.res + "</td><td>" + w.signal + "</td></tr>";
   }).join("");
   const drawText = drawings.length ? drawings.map(d => d.type === "hline" ? ((d.label || "水平線") + ": " + d.price) : "趨勢線").join("；") : "尚無自訂畫線";
-const htmlDoc = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8" /><title>玩樂生活台股智研 — " + st.code + " " + st.name + " 盤後報告</title><style>body{font-family:"Microsoft JhengHei",sans-serif;padding:24px;color:#0f172a;line-height:1.6;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;}.note{background:#f8fafc;border-left:4px solid #4f46e5;padding:10px 14px;margin:12px 0;}</style>  <link rel="manifest" href="/manifest.json" />
+const htmlDoc = \"<!DOCTYPE html><html lang=\"zh-Hant\"><head><meta charset=\"UTF-8\" /><title>玩樂生活台股智研 — \" + st.code + \" \" + st.name + \" 盤後報告</title><style>body{font-family:\"Microsoft JhengHei\",sans-serif;padding:24px;color:#0f172a;line-height:1.6;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;}.note{background:#f8fafc;border-left:4px solid #4f46e5;padding:10px 14px;margin:12px 0;}</style>  <link rel=\"manifest\" href=\"/manifest.json\" />
   <meta name="theme-color" content="#0b1120" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
