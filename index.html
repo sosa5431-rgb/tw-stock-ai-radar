@@ -442,29 +442,6 @@ async function syncPublicMarketData(code, force) {
 
 async function syncWatchlistBatch(force) {
   const badge = document.getElementById("dataSourceBadge");
-  if (badge) badge.textContent = "資料源：批次更新全自選中...";
-  try {
-    const query = encodeURIComponent(state.watchlist.join(","));
-    const q = force ? "&force=1" : "";
-    const res = await fetchWithTimeout(getApiBase() + "/api/batch?codes=" + query + q, 25000);
-    let updatedCount = 0;
-    if (res && res.ok && res.items) {
-      Object.keys(res.items).forEach(c => {
-        const d = res.items[c];
-        if (d && d.ok && typeof d.base === "number" && d.base > 0) {
-          applyPayloadToOverride(c, d);
-          updatedCount += 1;
-        }
-      });
-    }
-    state.sourceLabel = updatedCount > 0
-      ? "真實公開資料 (" + updatedCount + "/" + state.watchlist.length + " 檔已同步)"
-      : "尚未連線後端服務";
-  } catch (_) {
-    state.sourceLabel = "尚未連線後端服務（批次逾時或回傳異常）";
-  }
-  saveState();
-  renderAll();
 }
 
 async function syncStockNews(st, force) {
