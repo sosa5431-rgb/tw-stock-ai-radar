@@ -268,7 +268,7 @@ let state = Object.assign({
   code: "2330",
   tab: "overview",
   themeIdx: 0,
-  watchlist: ["2330", "2317", "2454", "2382"],
+  watchlist: ["2330", "2317", "2454", "2382", "0050", "0056"],
   scanFilter: "all",
   sortByScoreDesc: true,
   kRange: 80,
@@ -410,6 +410,10 @@ async function fetchWithTimeout(url, ms) {
   }
 }
 
+setTimeout(() => {
+  loadWatchlistFromServer();
+  syncMacroData(false);
+}, 300);
 async function syncMacroData(force) {
   try {
     const q = force ? "?force=1" : "";
@@ -440,6 +444,34 @@ async function syncPublicMarketData(code, force) {
   renderAll();
 }
 
+
+async function syncWatchlistToServer(list) {
+  try {
+    const cleanList = Array.isArray(list) ? list : state.watchlist;
+    await fetch(getApiBase() + "/api/watchlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ watchlist: cleanList })
+    });
+  } catch (_) {}
+}
+
+async function loadWatchlistFromServer() {
+  try {
+    const res = await fetchWithTimeout(getApiBase() + "/api/watchlist", 8000);
+    if (res && res.ok && Array.isArray(res.watchlist) && res.watchlist.length > 0) {
+      const merged = Array.isArray(state.watchlist) ? [...state.watchlist] : [];
+      for (const c of res.watchlist) {
+        if (!merged.includes(c)) merged.push(c);
+      }
+      if (merged.length > 0) {
+        state.watchlist = merged;
+        saveState();
+        renderAll();
+      }
+    }
+  } catch (_) {}
+}
 async function syncWatchlistBatch(force) {
   const badge = document.getElementById("dataSourceBadge");
   if (badge) badge.textContent = "資料源：同步公開資料中...";
@@ -458,6 +490,8 @@ async function syncWatchlistBatch(force) {
   state.sourceLabel = okCount > 0
     ? "已同步公開資料 (" + okCount + "/" + list.length + " 檔已同步)"
     : "尚未連線後端服務（請確認 server.py 已啟動）";
+  syncMacroData(force);
+  if (typeof syncStockNews === 'function') syncStockNews(getStock(state.code), force);
   saveState();
   renderAll();
 }

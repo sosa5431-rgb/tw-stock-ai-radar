@@ -764,6 +764,9 @@ class RadarHandler(SimpleHTTPRequestHandler):
             self.send_json(resolve_global_macro(force=force))
             return
 
+        if parsed.path == "/api/watchlist":
+            self.send_json({"ok": True, "watchlist": load_watchlist_store()})
+            return
         if parsed.path == "/api/news":
             raw_code = (qs.get("code") or ["2330"])[0].strip().upper()
             code = re.sub(r"[^0-9A-Za-z]", "", raw_code) or "2330"
@@ -775,10 +778,56 @@ class RadarHandler(SimpleHTTPRequestHandler):
             self.path = "/index.html"
         return super().do_GET()
 
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/watchlist":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
+                payload = json.loads(raw) if raw else {}
+                wl = payload.get("watchlist") if isinstance(payload, dict) else []
+                saved = save_watchlist_store(wl if isinstance(wl, list) else [])
+                self.send_json({"ok": True, "watchlist": saved})
+            except Exception as e:
+                self.send_json({"ok": False, "error": str(e)})
+            return
+        self.send_json({"ok": False, "error": "Not found"})
     def log_message(self, format, *args):
         return
 
 
+WATCHLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watchlist_data.json")
+DEFAULT_WATCHLIST = ["2330", "2317", "2454", "2382", "0050", "0056"]
+
+def load_watchlist_store():
+    try:
+        if os.path.exists(WATCHLIST_FILE):
+            with open(WATCHLIST_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                items = data.get("watchlist") if isinstance(data, dict) else data
+                if isinstance(items, list):
+                    cleaned = []
+                    for x in items:
+                        c = re.sub(r"[^0-9A-Za-z]", "", str(x).strip().upper())
+                        if c and c not in cleaned:
+                            cleaned.append(c)
+                    if cleaned:
+                        return cleaned
+    except Exception:
+        pass
+    return list(DEFAULT_WATCHLIST)
+
+def save_watchlist_store(items):
+    cleaned = []
+    for x in (items or []):
+        c = re.sub(r"[^0-9A-Za-z]", "", str(x).strip().upper())
+        if c and c not in cleaned:
+            cleaned.append(c)
+    if not cleaned:
+        cleaned = list(DEFAULT_WATCHLIST)
+    with open(WATCHLIST_FILE, "w", encoding="utf-8") as f:
+        json.dump({"watchlist": cleaned}, f, ensure_ascii=False, indent=2)
+    return cleaned
 def main():
     load_snapshot()
     t = threading.Thread(target=background_collector_loop, daemon=True)
