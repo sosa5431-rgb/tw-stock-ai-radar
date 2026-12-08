@@ -395,7 +395,7 @@ function applyPayloadToOverride(clean, data) {
 }
 
 function getApiBase() {
-  return (window.location.port === "8765") ? "" : ("http://" + (window.location.hostname || "127.0.0.1") + ":8765");
+  return (window.location.port === "8765" || window.location.protocol === "https:" || (window.location.hostname && window.location.hostname.endsWith(".onrender.com"))) ? "" : ("http://" + (window.location.hostname || "127.0.0.1") + ":8765");
 }
 
 async function fetchWithTimeout(url, ms) {
