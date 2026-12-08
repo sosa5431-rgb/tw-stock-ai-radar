@@ -1246,31 +1246,33 @@ function exportFullHtmlReport(st) {
     return "<tr><td>" + w.code + "</td><td>" + w.name + "</td><td>" + w.base + "</td><td>" + w.pct + "</td><td>" + wInst + "</td><td>" + (w.riskScore || "—") + "</td><td>" + w.score + "/100</td><td>" + wLv.sup + " / " + wLv.res + "</td><td>" + w.signal + "</td></tr>";
   }).join("");
   const drawText = drawings.length ? drawings.map(d => d.type === "hline" ? ((d.label || "水平線") + ": " + d.price) : "趨勢線").join("；") : "尚無自訂畫線";
-const htmlDoc = \"<!DOCTYPE html><html lang=\"zh-Hant\"><head><meta charset=\"UTF-8\" /><title>玩樂生活台股智研 — \" + st.code + \" \" + st.name + \" 盤後報告</title><style>body{font-family:\"Microsoft JhengHei\",sans-serif;padding:24px;color:#0f172a;line-height:1.6;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;}.note{background:#f8fafc;border-left:4px solid #4f46e5;padding:10px 14px;margin:12px 0;}</style>  <link rel=\"manifest\" href=\"/manifest.json\" />
-  <meta name="theme-color" content="#0b1120" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="台股智研" />
-<style id="mobile-rwd-fix">
-@media (max-width: 768px) {
-  body { overflow-x: hidden; }
-  .sidebar, aside, nav.sidebar { width: 100% !important; max-width: 100% !important; height: auto !important; position: static !important; }
-  .main, .content, main { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; padding: 10px !important; }
-  table { display: block; overflow-x: auto; white-space: nowrap; }
-}
-</style>
-</head><body>" +
-    "<h2>玩樂生活台股智研 — 盤後風險與價值複盤報告（" + st.code + " " + st.name + "）</h2>" +
-    "<p><strong>資料交易日：</strong>" + (st.tradeDate || "未同步") + "｜<strong>資料來源：</strong>" + (st.source || state.sourceLabel) + "｜<strong>全球宏觀風險：</strong>" + gRisk + "</p>" +
-    "<p><strong>收盤價：</strong>" + st.base + "（" + st.pct + "）｜<strong>價值分數：</strong>" + (st.valueScore || "—") + "｜<strong>風險分數：</strong>" + (st.riskScore || "—") + "｜<strong>綜合評分：</strong>" + st.score + "/100｜<strong>20日支撐/壓力：</strong>" + lv.sup + " / " + lv.res + "</p>" +
-    "<div class="note"><strong>盤後複盤筆記：</strong><br/>" + noteTxt.replace(/</g, "&lt;").replace(/\n/g, "<br/>") + "</div>" +
-    "<p><strong>三大法人買賣超：</strong>" + instTxt + "</p>" +
-    "<p><strong>財報估值：</strong>本益比 " + st.pe + " 倍｜淨值比 " + st.pb + " 倍｜殖利率 " + st.yield + "%｜推估 EPS " + st.eps + " 元</p>" +
-    "<p><strong>持倉設定：</strong>" + posTxt + "</p>" +
-    "<p><strong>K線標註紀錄：</strong>" + drawText + "</p>" +
-    "<p><strong>策略回測摘要：</strong>停損 " + state.stopLossPct + "% / 停利 " + state.takeProfitPct + "% / 持有 " + state.holdDays + " 天｜勝率估算 " + bt.winRate + "%｜期望值 " + bt.expRet + "%｜最大回撤 -" + bt.maxDd + "%</p>" +
-    "<h3>自選股盤後掃描清單</h3><table><thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲幅</th><th>三大法人</th><th>風險分數</th><th>綜合評分</th><th>20日支撐/壓力</th><th>主力語意</th></tr></thead><tbody>" + watchRows + "</tbody></table>";
+const htmlDoc = [
+  "\"<!DOCTYPE html><html lang=\"zh-Hant\"><head><meta charset=\"UTF-8\" /><title>玩樂生活台股智研 — \" + st.code + \" \" + st.name + \" 盤後報告</title><style>body{font-family:\"Microsoft JhengHei\",sans-serif;padding:24px;color:#0f172a;line-height:1.6;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;}.note{background:#f8fafc;border-left:4px solid #4f46e5;padding:10px 14px;margin:12px 0;}</style>  <link rel=\"manifest\" href=\"/manifest.json\" />",
+  "  <meta name=\"theme-color\" content=\"#0b1120\" />",
+  "  <meta name=\"mobile-web-app-capable\" content=\"yes\" />",
+  "  <meta name=\"apple-mobile-web-app-capable\" content=\"yes\" />",
+  "  <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\" />",
+  "  <meta name=\"apple-mobile-web-app-title\" content=\"台股智研\" />",
+  "<style id=\"mobile-rwd-fix\">",
+  "@media (max-width: 768px) {",
+  "  body { overflow-x: hidden; }",
+  "  .sidebar, aside, nav.sidebar { width: 100% !important; max-width: 100% !important; height: auto !important; position: static !important; }",
+  "  .main, .content, main { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; padding: 10px !important; }",
+  "  table { display: block; overflow-x: auto; white-space: nowrap; }",
+  "}",
+  "</style>",
+  "</head><body>\"",
+  "    \"<h2>玩樂生活台股智研 — 盤後風險與價值複盤報告（\" + st.code + \" \" + st.name + \"）</h2>\"",
+  "    \"<p><strong>資料交易日：</strong>\" + (st.tradeDate || \"未同步\") + \"｜<strong>資料來源：</strong>\" + (st.source || state.sourceLabel) + \"｜<strong>全球宏觀風險：</strong>\" + gRisk + \"</p>\"",
+  "    \"<p><strong>收盤價：</strong>\" + st.base + \"（\" + st.pct + \"）｜<strong>價值分數：</strong>\" + (st.valueScore || \"—\") + \"｜<strong>風險分數：</strong>\" + (st.riskScore || \"—\") + \"｜<strong>綜合評分：</strong>\" + st.score + \"/100｜<strong>20日支撐/壓力：</strong>\" + lv.sup + \" / \" + lv.res + \"</p>\"",
+  "    \"<div class=\"note\"><strong>盤後複盤筆記：</strong><br/>\" + noteTxt.replace(/</g, \"&lt;\").replace(/\n/g, \"<br/>\") + \"</div>\"",
+  "    \"<p><strong>三大法人買賣超：</strong>\" + instTxt + \"</p>\"",
+  "    \"<p><strong>財報估值：</strong>本益比 \" + st.pe + \" 倍｜淨值比 \" + st.pb + \" 倍｜殖利率 \" + st.yield + \"%｜推估 EPS \" + st.eps + \" 元</p>\"",
+  "    \"<p><strong>持倉設定：</strong>\" + posTxt + \"</p>\"",
+  "    \"<p><strong>K線標註紀錄：</strong>\" + drawText + \"</p>\"",
+  "    \"<p><strong>策略回測摘要：</strong>停損 \" + state.stopLossPct + \"% / 停利 \" + state.takeProfitPct + \"% / 持有 \" + state.holdDays + \" 天｜勝率估算 \" + bt.winRate + \"%｜期望值 \" + bt.expRet + \"%｜最大回撤 -\" + bt.maxDd + \"%</p>\"",
+  "    \"<h3>自選股盤後掃描清單</h3><table><thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲幅</th><th>三大法人</th><th>風險分數</th><th>綜合評分</th><th>20日支撐/壓力</th><th>主力語意</th></tr></thead><tbody>\" + watchRows + \"</tbody></table>"
+].join("\n");
 
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
   window.addEventListener("load", () => {
