@@ -1648,18 +1648,10 @@ function runBigDataRiskAnalysis() {
     const targetCode = window.__activeBigDataCode || "NVDA";
     const st = (typeof getStock === "function") ? getStock(targetCode) : null;
     const base = BIGDATA_PROFILES[targetCode];
-    const upProb = base ? base.baseUpProb : Math.max(20, Math.min(75, Math.round(45 + ((st && st.valueScore) || 54) * 0.2)));
-    const downProb = base ? base.baseDownProb : Math.max(15, Math.min(70, Math.round(45 - ((st && st.riskScore) || 58) * 0.15)));
-    const sideProb = Math.max(5, 100 - upProb - downProb);
-    const riskScore = base ? base.riskScore : ((st && st.riskScore) || 60);
-    const name = base ? base.name : ((st && st.name) || targetCode);
-    const sector = base ? base.sector : ((st && st.sector) || "全球市場綜合追蹤標的");
-    const verdict = base ? base.verdict : (upProb >= downProb ? "多空拉鋸偏多・需留意事件波動" : "風險權重偏高・嚴控回檔與消息雜訊");
-    const rationale = base ? base.rationale : "系統已彙整目前 App 內建之財經指標、新聞脈絡、特殊社會相關產業消息與市場傳聞權重，交叉評估估值水位、風險分數與跨國外溢效應。";
-    const signals = base ? base.signals : [
+    const rawSignals = base ? base.signals : [
       {
         channel: "特殊社會相關產業消息",
-        title: name + " 跨國監管、產業治理與國際商業關係外溢檢核",
+        title: (base ? base.name : ((st && st.name) || targetCode)) + " 跨國監管、產業治理與國際商業關係外溢檢核",
         stance: "高外溢警戒",
         credibility: "中高（公開政策與媒體交叉查核）",
         credibilityLevel: "high",
@@ -1670,7 +1662,7 @@ function runBigDataRiskAnalysis() {
       },
       {
         channel: "財經訊息",
-        title: name + " 估值與基本面分數交叉檢核",
+        title: ((st && st.name) || targetCode) + " 估值與基本面分數交叉檢核",
         stance: "多空觀察",
         credibility: "中",
         credibilityLevel: "mid",
@@ -1703,6 +1695,26 @@ function runBigDataRiskAnalysis() {
       }
     ];
 
+    let posRaw = 0, negRaw = 0, weightedNet = 0;
+    rawSignals.forEach(function(s) {
+      const val = parseFloat(s.impactScore) || 0;
+      const mult = s.credibilityLevel === "high" ? 1.0 : (s.credibilityLevel === "low" ? 0.55 : 0.8);
+      if (val >= 0) posRaw += val; else negRaw += val;
+      weightedNet += val * mult;
+    });
+
+    const netShift = Math.round(weightedNet * 0.8);
+    const upProb = Math.max(15, Math.min(80, Math.round(48 + netShift)));
+    const downProb = Math.max(15, Math.min(80, Math.round(34 - netShift * 0.85)));
+    const sideProb = Math.max(5, 100 - upProb - downProb);
+    const riskScore = Math.max(20, Math.min(95, Math.round(58 - weightedNet * 0.75)));
+    const calcNote = "原始權重正負合計：" + (posRaw >= 0 ? "+" : "") + posRaw + " / " + negRaw + "（淨值 " + (posRaw + negRaw >= 0 ? "+" : "") + (posRaw + negRaw) + "）；可信度加權後淨影響：" + (weightedNet >= 0 ? "+" : "") + weightedNet.toFixed(1) + "。";
+    const name = base ? base.name : ((st && st.name) || targetCode);
+    const sector = base ? base.sector : ((st && st.sector) || "全球市場綜合追蹤標的");
+    const verdict = base ? base.verdict : (upProb >= downProb ? "多空拉鋸偏多・需留意事件波動" : "風險權重偏高・嚴控回檔與消息雜訊");
+    const rationale = base ? base.rationale : "系統已彙整目前 App 內建之財經指標、新聞脈絡、特殊社會相關產業消息與市場傳聞權重，交叉評估估值水位、風險分數與跨國外溢效應。";
+    const signals = rawSignals;
+
     box.innerHTML = [
       '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:14px;">',
       '  <div style="padding:12px; border-radius:10px; background:rgba(34,197,94,0.12); border:1px solid rgba(34,197,94,0.35);">',
@@ -1725,7 +1737,7 @@ function runBigDataRiskAnalysis() {
       '<div style="padding:14px; border-radius:10px; background:rgba(15,23,42,0.45); border-left:4px solid #38bdf8;">',
       '  <div style="font-weight:700; font-size:15px; margin-bottom:6px;">研判標的：' + targetCode + '（' + name + '）｜' + sector + '</div>',
       '  <div style="font-weight:600; margin-bottom:6px;">AI 綜合結論：' + verdict + '</div>',
-      '  <div style="font-size:13px; line-height:1.65; opacity:0.92;">' + rationale + '</div>',
+      '  <div style="font-size:13px; line-height:1.65; opacity:0.92;">' + rationale + '</div><div style="font-size:12px; opacity:0.8; margin-top:6px;">' + calcNote + '</div>',
       '</div>'
     ].join("\n");
 
