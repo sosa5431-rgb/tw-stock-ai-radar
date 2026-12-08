@@ -90,6 +90,11 @@
     padding: 7px 12px; font-size: 13px; cursor: pointer; font-weight: 600;
   }
   button.btn.sec { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+  button.btn.sm { padding: 4px 9px; font-size: 12px; }
+  .workflow-bar {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px 16px;
+  }
   .quote-strip {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px;
     background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px;
@@ -99,17 +104,17 @@
   .up { color: var(--up); }
   .down { color: var(--down); }
   .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
-  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
   .card {
     background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
     display: flex; flex-direction: column; gap: 10px;
   }
-  .card-title { font-size: 14px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+  .card-title { font-size: 14px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   canvas { width: 100%; height: 220px; background: var(--panel-2); border-radius: 8px; display: block; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
   th, td { border-bottom: 1px solid var(--border); padding: 7px 8px; text-align: left; }
   th { color: var(--muted); }
   .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: var(--panel-2); border: 1px solid var(--border); }
+  .kpi-row { display: flex; flex-wrap: wrap; gap: 10px; }
   .foot-note { font-size: 11px; color: var(--muted); text-align: center; padding: 8px 0 18px; }
 </style>
 </head>
@@ -125,7 +130,7 @@
     <div class="side-foot">
       <button class="btn sec" id="cycleThemeBtn">切換配色：靛夜</button>
       <button class="btn sec" id="exportCsvBtn">下載資料 CSV</button>
-      <button class="btn sec" id="exportHtmlBtn">下載離線報告 HTML</button>
+      <button class="btn sec" id="exportHtmlBtn">匯出盤後報告 HTML</button>
     </div>
   </aside>
 
@@ -142,6 +147,16 @@
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;" id="quickChips"></div>
     </div>
 
+    <div class="workflow-bar">
+      <span style="font-size:12px;color:var(--muted);">盤後工作流快捷：</span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn sm sec" id="wfScanBtn">1. 掃描自選股</button>
+        <button class="btn sm sec" id="wfKlineBtn">2. K線支撐壓力畫線</button>
+        <button class="btn sm sec" id="wfBacktestBtn">3. 跑策略回測</button>
+        <button class="btn sm" id="wfExportBtn">4. 匯出完整報告</button>
+      </div>
+    </div>
+
     <div class="quote-strip" id="quoteStrip"></div>
     <div id="viewContainer"></div>
 
@@ -151,6 +166,7 @@
   </main>
 
 <script>
+const STORAGE_KEY = "tw_stock_ai_radar_state_v2";
 const STOCKS = {
   "2330": { name: "台積電", sector: "半導體業", base: 2280, chg: 100, pct: "+4.59%", vol: "67,300", open: 2225, high: 2295, low: 2205, score: 62, signal: "高檔法人買超" },
   "2317": { name: "鴻海", sector: "電腦及週邊", base: 218.5, chg: 4.5, pct: "+2.10%", vol: "84,120", open: 214.0, high: 220.0, low: 213.5, score: 68, signal: "外資回補偏多" },
@@ -182,40 +198,78 @@ const THEMES = [
   { cls: "theme-dawn", name: "晨光" }
 ];
 
-let state = {
+function loadSavedState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (_) {}
+  return null;
+}
+
+const saved = loadSavedState();
+let state = Object.assign({
   code: "2330",
   tab: "overview",
   themeIdx: 0,
   watchlist: ["2330", "2317", "2454", "2382"],
   kRange: 80,
-  drawings: [],
-  drawMode: "trend",
+  drawingsByCode: {},
+  drawMode: "hline",
   pendingPt: null,
   stopLossPct: 5,
-  takeProfitPct: 12
-};
+  takeProfitPct: 12,
+  holdDays: 10
+}, saved || {});
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      code: state.code,
+      tab: state.tab,
+      themeIdx: state.themeIdx,
+      watchlist: state.watchlist,
+      kRange: state.kRange,
+      drawingsByCode: state.drawingsByCode,
+      stopLossPct: state.stopLossPct,
+      takeProfitPct: state.takeProfitPct,
+      holdDays: state.holdDays
+    }));
+  } catch (_) {}
+}
 
 function getStock(code) {
   const clean = (code || "2330").trim().toUpperCase();
   if (STOCKS[clean]) return { code: clean, ...STOCKS[clean] };
   let hash = 0;
   for (let i = 0; i < clean.length; i++) hash = (hash * 31 + clean.charCodeAt(i)) % 997;
-  const base = 60 + (hash % 850);
-  const chg = Number(((hash % 11) - 4) * 1.5).toFixed(1);
+  const base = Number((60 + (hash % 850)).toFixed(1));
+  const chg = Number((((hash % 11) - 4) * 1.5).toFixed(1));
   return {
     code: clean,
     name: `自訂標的 ${clean}`,
     sector: "綜合族群",
     base,
-    chg: Number(chg),
-    pct: `${Number(chg) >= 0 ? "+" : ""}${((Number(chg) / base) * 100).toFixed(2)}%`,
+    chg,
+    pct: `${chg >= 0 ? "+" : ""}${((chg / base) * 100).toFixed(2)}%`,
     vol: `${12000 + (hash % 45000)}`,
-    open: Number((base - Number(chg) * 0.6).toFixed(1)),
-    high: Number((base + Math.abs(Number(chg)) * 1.4 + 2).toFixed(1)),
-    low: Number((base - Math.abs(Number(chg)) * 1.4 - 2).toFixed(1)),
+    open: Number((base - chg * 0.6).toFixed(1)),
+    high: Number((base + Math.abs(chg) * 1.4 + 2).toFixed(1)),
+    low: Number((base - Math.abs(chg) * 1.4 - 2).toFixed(1)),
     score: 45 + (hash % 40),
-    signal: Number(chg) >= 0 ? "短線偏多觀察" : "震盪整理留意支撐"
+    signal: chg >= 0 ? "短線偏多觀察" : "震盪整理留意支撐"
   };
+}
+
+function getLevels(st) {
+  return {
+    sup: Number((st.base * 0.94).toFixed(1)),
+    res: Number((st.base * 1.06).toFixed(1))
+  };
+}
+
+function getDrawings(code) {
+  if (!state.drawingsByCode[code]) state.drawingsByCode[code] = [];
+  return state.drawingsByCode[code];
 }
 
 function genSeries(st, n = 90) {
@@ -236,6 +290,13 @@ function genSeries(st, n = 90) {
   return arr;
 }
 
+function calcBacktest(st) {
+  const winRate = Math.min(84, Math.max(40, st.score - 3 + Math.round((state.holdDays - 10) * 0.4)));
+  const expRet = Number((((winRate / 100) * state.takeProfitPct) - ((1 - winRate / 100) * state.stopLossPct)).toFixed(2));
+  const maxDd = Number((state.stopLossPct * 1.8 + Math.max(2, (70 - st.score) * 0.12)).toFixed(1));
+  return { winRate, expRet, maxDd };
+}
+
 function renderNav() {
   const ul = document.getElementById("navList");
   ul.innerHTML = TABS.map(t => `
@@ -247,7 +308,7 @@ function renderNav() {
     </li>
   `).join("");
   ul.querySelectorAll(".nav-btn").forEach(btn => {
-    btn.onclick = () => { state.tab = btn.dataset.tab; renderAll(); };
+    btn.onclick = () => { state.tab = btn.dataset.tab; saveState(); renderAll(); };
   });
 }
 
@@ -257,10 +318,10 @@ function renderTopAndQuote(st) {
   const chips = document.getElementById("quickChips");
   chips.innerHTML = state.watchlist.map(c => {
     const info = getStock(c);
-    return `<button class="btn sec" style="padding:4px 9px;font-size:12px;${c === st.code ? "border-color:var(--accent);" : ""}" data-q="${c}">${c} ${info.name}</button>`;
+    return `<button class="btn sec sm" style="${c === st.code ? "border-color:var(--accent);" : ""}" data-q="${c}">${c} ${info.name}</button>`;
   }).join("");
   chips.querySelectorAll("button").forEach(b => {
-    b.onclick = () => { state.code = b.dataset.q; renderAll(); };
+    b.onclick = () => { state.code = b.dataset.q; state.pendingPt = null; saveState(); renderAll(); };
   });
 
   const upCls = st.chg >= 0 ? "up" : "down";
@@ -287,13 +348,13 @@ function drawKlineCanvas(canvas, series, extra = {}) {
   ctx.clearRect(0, 0, w, h);
 
   const slice = series.slice(-Math.min(series.length, extra.range || 80));
-  const maxP = Math.max(...slice.map(d => d.high));
-  const minP = Math.min(...slice.map(d => d.low));
-  const span = Math.max(0.01, maxP - minP);
-  const padL = 12, padR = 56, padT = 16, padB = 28;
+  const rawMax = Math.max(...slice.map(d => d.high), extra.res || 0);
+  const rawMin = Math.min(...slice.map(d => d.low), extra.sup || Infinity);
+  const span = Math.max(0.01, rawMax - rawMin);
+  const padL = 12, padR = 58, padT = 16, padB = 26;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
-  const toY = p => padT + (1 - (p - minP) / span) * plotH;
+  const toY = p => padT + (1 - (p - rawMin) / span) * plotH;
   const toX = i => padL + ((i + 0.5) / slice.length) * plotW;
 
   ctx.strokeStyle = "rgba(148,163,184,0.16)";
@@ -301,10 +362,25 @@ function drawKlineCanvas(canvas, series, extra = {}) {
   for (let g = 0; g <= 4; g++) {
     const y = padT + (g / 4) * plotH;
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
-    const val = (maxP - (g / 4) * span).toFixed(1);
+    const val = (rawMax - (g / 4) * span).toFixed(1);
     ctx.fillStyle = "#94a3b8";
     ctx.font = "10px sans-serif";
     ctx.fillText(val, w - padR + 6, y + 3);
+  }
+
+  // Auto support & resistance reference lines
+  if (extra.sup && extra.res) {
+    [[extra.res, "壓力", "#f87171"], [extra.sup, "支撐", "#34d399"]].forEach(([price, lbl, col]) => {
+      const y = toY(price);
+      ctx.save();
+      ctx.strokeStyle = col;
+      ctx.setLineDash([3, 4]);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.font = "10px sans-serif";
+      ctx.fillText(`${lbl} ${price}`, padL + 6, Math.max(12, y - 4));
+      ctx.restore();
+    });
   }
 
   const cw = Math.max(2, (plotW / slice.length) * 0.62);
@@ -320,29 +396,28 @@ function drawKlineCanvas(canvas, series, extra = {}) {
     ctx.fillRect(x - cw / 2, yTop, cw, Math.max(1.5, yBot - yTop));
   });
 
-  // MA20 line
   ctx.strokeStyle = "#22d3ee";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   slice.forEach((d, i) => {
-    const start = Math.max(0, i - 19);
-    const sub = slice.slice(start, i + 1);
+    const sub = slice.slice(Math.max(0, i - 19), i + 1);
     const avg = sub.reduce((s, x) => s + x.close, 0) / sub.length;
     const x = toX(i), y = toY(avg);
     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.stroke();
 
-  // Drawings
   (extra.drawings || []).forEach(dr => {
     ctx.save();
     ctx.strokeStyle = "#f59e0b";
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.8;
     if (dr.type === "hline") {
-      const y = toY(dr.price);
-      ctx.setLineDash([5, 4]);
+      const y = toY(Number(dr.price));
+      ctx.setLineDash([6, 3]);
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
-      ctx.fillStyle = "#f59e0b"; ctx.fillText(`H: ${dr.price}`, padL + 6, y - 4);
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "11px sans-serif";
+      ctx.fillText(`${dr.label || "價位"}: ${dr.price}`, padL + 6, Math.max(12, y - 5));
     } else if (dr.type === "trend") {
       ctx.beginPath();
       ctx.moveTo(padL + dr.x1 * plotW, padT + dr.y1 * plotH);
@@ -382,21 +457,58 @@ function drawBarCanvas(canvas, labels, values, title) {
   ctx.fillText(title || "", 12, 16);
 }
 
+function drawEquityCanvas(canvas, st, bt) {
+  const ctx = canvas.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(280, rect.width || 600);
+  const h = Math.max(150, rect.height || 180);
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  const steps = 12;
+  let eq = 100;
+  const pts = [eq];
+  for (let i = 1; i <= steps; i++) {
+    const delta = i % 4 === 0 ? -state.stopLossPct * 0.6 : (bt.expRet / 2.2 + ((i % 3) - 1) * 0.8);
+    eq = Number((eq * (1 + delta / 100)).toFixed(2));
+    pts.push(eq);
+  }
+  const maxV = Math.max(...pts) + 1;
+  const minV = Math.min(...pts) - 1;
+  const span = Math.max(1, maxV - minV);
+  const pad = 26;
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  pts.forEach((v, i) => {
+    const x = pad + (i / steps) * (w - pad * 2);
+    const y = pad + (1 - (v - minV) / span) * (h - pad * 2);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "11px sans-serif";
+  ctx.fillText(`模擬資金指數：起點 100.0 -> 最新 ${pts[pts.length - 1]}（${st.code}）`, 12, 16);
+}
+
 function renderView(st, series) {
   const vc = document.getElementById("viewContainer");
-  const sup = (st.base * 0.94).toFixed(1);
-  const res = (st.base * 1.06).toFixed(1);
+  const { sup, res } = getLevels(st);
+  const drawings = getDrawings(st.code);
 
   if (state.tab === "kline") {
     vc.innerHTML = `
       <div class="card">
         <div class="card-title">
-          <span>K 線工作台（${st.code} ${st.name}）｜畫線模式：${state.drawMode === "hline" ? "水平線" : "趨勢線"}</span>
+          <span>K 線工作台（${st.code} ${st.name}）｜畫線數：${drawings.length}</span>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn sec" id="mTrend">趨勢線</button>
-            <button class="btn sec" id="mHline">水平線</button>
-            <button class="btn sec" id="mUndo">復原</button>
-            <button class="btn sec" id="mClear">清除畫線</button>
+            <button class="btn sec sm" id="addSupResBtn">一鍵畫支撐(${sup})/壓力(${res})</button>
+            <button class="btn sec sm" id="mHline">水平線${state.drawMode === "hline" ? " ✓" : ""}</button>
+            <button class="btn sec sm" id="mTrend">趨勢線${state.drawMode === "trend" ? " ✓" : ""}</button>
+            <button class="btn sec sm" id="mUndo">復原</button>
+            <button class="btn sec sm" id="mClear">清除畫線</button>
             <select id="rangeSel">
               <option value="40" ${state.kRange === 40 ? "selected" : ""}>近 40 根</option>
               <option value="80" ${state.kRange === 80 ? "selected" : ""}>近 80 根</option>
@@ -405,82 +517,127 @@ function renderView(st, series) {
           </div>
         </div>
         <canvas id="klineWorkCanvas" style="height:320px;"></canvas>
-        <small style="color:var(--muted);">操作提示：選擇「趨勢線」後在圖表點兩下起訖點；選擇「水平線」後點擊圖表任意位置即可標註價位。</small>
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--muted);">
+          <span>提示：點「一鍵畫支撐/壓力」快速標註，或點圖表繪製自訂水平線/趨勢線。</span>
+          <button class="btn sm" id="goBacktestFromKline">畫完去跑策略回測 →</button>
+        </div>
       </div>
     `;
     const c = document.getElementById("klineWorkCanvas");
-    drawKlineCanvas(c, series, { range: state.kRange, drawings: state.drawings });
+    const redraw = () => drawKlineCanvas(c, series, { range: state.kRange, drawings, sup, res });
+    redraw();
+
     c.onclick = (e) => {
       const r = c.getBoundingClientRect();
       const rx = (e.clientX - r.left) / r.width;
       const ry = (e.clientY - r.top) / r.height;
       if (state.drawMode === "hline") {
         const price = (st.base * (1.12 - ry * 0.24)).toFixed(1);
-        state.drawings.push({ type: "hline", price });
+        drawings.push({ type: "hline", price, label: "自訂價位" });
+        saveState();
+        renderView(st, series);
       } else {
         if (!state.pendingPt) {
           state.pendingPt = { x: rx, y: ry };
         } else {
-          state.drawings.push({ type: "trend", x1: state.pendingPt.x, y1: state.pendingPt.y, x2: rx, y2: ry });
+          drawings.push({ type: "trend", x1: state.pendingPt.x, y1: state.pendingPt.y, x2: rx, y2: ry });
           state.pendingPt = null;
+          saveState();
+          renderView(st, series);
         }
       }
-      drawKlineCanvas(c, series, { range: state.kRange, drawings: state.drawings });
     };
-    document.getElementById("mTrend").onclick = () => { state.drawMode = "trend"; state.pendingPt = null; renderView(st, series); };
+    document.getElementById("addSupResBtn").onclick = () => {
+      drawings.push({ type: "hline", price: sup.toFixed(1), label: "支撐" });
+      drawings.push({ type: "hline", price: res.toFixed(1), label: "壓力" });
+      saveState();
+      renderView(st, series);
+    };
     document.getElementById("mHline").onclick = () => { state.drawMode = "hline"; state.pendingPt = null; renderView(st, series); };
-    document.getElementById("mUndo").onclick = () => { state.drawings.pop(); drawKlineCanvas(c, series, { range: state.kRange, drawings: state.drawings }); };
-    document.getElementById("mClear").onclick = () => { state.drawings = []; state.pendingPt = null; drawKlineCanvas(c, series, { range: state.kRange, drawings: state.drawings }); };
-    document.getElementById("rangeSel").onchange = (e) => { state.kRange = Number(e.target.value); drawKlineCanvas(c, series, { range: state.kRange, drawings: state.drawings }); };
+    document.getElementById("mTrend").onclick = () => { state.drawMode = "trend"; state.pendingPt = null; renderView(st, series); };
+    document.getElementById("mUndo").onclick = () => { drawings.pop(); saveState(); renderView(st, series); };
+    document.getElementById("mClear").onclick = () => { state.drawingsByCode[st.code] = []; state.pendingPt = null; saveState(); renderView(st, series); };
+    document.getElementById("rangeSel").onchange = (e) => { state.kRange = Number(e.target.value); saveState(); redraw(); };
+    document.getElementById("goBacktestFromKline").onclick = () => { state.tab = "backtest"; saveState(); renderAll(); };
     return;
   }
 
   if (state.tab === "backtest") {
-    const winRate = Math.min(82, Math.max(42, st.score - 4));
-    const expRet = (((winRate / 100) * state.takeProfitPct) - ((1 - winRate / 100) * state.stopLossPct)).toFixed(2);
+    const bt = calcBacktest(st);
     vc.innerHTML = `
       <div class="card">
-        <div class="card-title">策略回測與風控參數（${st.code} ${st.name}）</div>
+        <div class="card-title">
+          <span>策略回測與風控參數（${st.code} ${st.name}）</span>
+          <button class="btn sm" id="goExportFromBt">回測完成，匯出盤後報告 →</button>
+        </div>
         <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
           <label>停損 %：<input id="slInput" type="number" value="${state.stopLossPct}" min="1" max="30" style="width:70px;" /></label>
           <label>停利 %：<input id="tpInput" type="number" value="${state.takeProfitPct}" min="2" max="60" style="width:70px;" /></label>
-          <span class="pill">模擬勝率：${winRate}%</span>
-          <span class="pill">單筆期望值：${Number(expRet) >= 0 ? "+" : ""}${expRet}%</span>
+          <label>持有天數：<input id="hdInput" type="number" value="${state.holdDays}" min="1" max="60" style="width:70px;" /></label>
         </div>
+        <div class="kpi-row">
+          <span class="pill">模擬勝率：<strong>${bt.winRate}%</strong></span>
+          <span class="pill">單筆期望值：<strong>${bt.expRet >= 0 ? "+" : ""}${bt.expRet}%</strong></span>
+          <span class="pill">最大回撤估算：<strong>-${bt.maxDd}%</strong></span>
+          <span class="pill">已標註畫線：<strong>${drawings.length} 條</strong></span>
+        </div>
+        <canvas id="equityCanvas" style="height:175px;"></canvas>
         <table>
           <thead><tr><th>序號</th><th>進場日</th><th>出場日</th><th>策略訊號</th><th>損益 %</th></tr></thead>
           <tbody>
             <tr><td>#1</td><td>2026-10-12</td><td>2026-10-24</td><td>均線多排＋量增</td><td class="up">+6.4%</td></tr>
-            <tr><td>#2</td><td>2026-10-29</td><td>2026-11-05</td><td>回測支撐反彈</td><td class="up">+4.1%</td></tr>
-            <tr><td>#3</td><td>2026-11-09</td><td>2026-11-14</td><td>高檔震盪停損</td><td class="down">-${state.stopLossPct}.0%</td></tr>
+            <tr><td>#2</td><td>2026-10-29</td><td>2026-11-05</td><td>回測支撐 (${sup}) 反彈</td><td class="up">+4.1%</td></tr>
+            <tr><td>#3</td><td>2026-11-09</td><td>2026-11-14</td><td>風控停損上限</td><td class="down">-${state.stopLossPct}.0%</td></tr>
           </tbody>
         </table>
       </div>
     `;
-    document.getElementById("slInput").onchange = (e) => { state.stopLossPct = Number(e.target.value) || 5; renderView(st, series); };
-    document.getElementById("tpInput").onchange = (e) => { state.takeProfitPct = Number(e.target.value) || 12; renderView(st, series); };
+    drawEquityCanvas(document.getElementById("equityCanvas"), st, bt);
+    document.getElementById("slInput").onchange = (e) => { state.stopLossPct = Number(e.target.value) || 5; saveState(); renderView(st, series); };
+    document.getElementById("tpInput").onchange = (e) => { state.takeProfitPct = Number(e.target.value) || 12; saveState(); renderView(st, series); };
+    document.getElementById("hdInput").onchange = (e) => { state.holdDays = Number(e.target.value) || 10; saveState(); renderView(st, series); };
+    document.getElementById("goExportFromBt").onclick = () => exportFullHtmlReport(st);
     return;
   }
 
   if (state.tab === "report" || state.tab === "compare") {
-    const rows = Object.keys(STOCKS).map(c => {
-      const item = STOCKS[c];
-      return `<tr data-pick="${c}" style="cursor:pointer;">
-        <td><strong>${c}</strong></td><td>${item.name}</td><td>${item.sector}</td>
-        <td>${item.base}</td><td>${item.pct}</td><td>${item.score}/100</td><td>${item.signal}</td>
+    const scanCodes = state.tab === "report" ? state.watchlist : Object.keys(STOCKS);
+    const rows = scanCodes.map(c => {
+      const item = getStock(c);
+      const lv = getLevels(item);
+      return `<tr>
+        <td><strong>${item.code}</strong></td>
+        <td>${item.name}</td>
+        <td>${item.base.toFixed(1)}</td>
+        <td>${item.pct}</td>
+        <td>${item.score}/100</td>
+        <td>${lv.sup} / ${lv.res}</td>
+        <td>${item.signal}</td>
+        <td>
+          <button class="btn sm sec" data-act="kline" data-c="${item.code}">K線畫線</button>
+          <button class="btn sm sec" data-act="bt" data-c="${item.code}">回測</button>
+        </td>
       </tr>`;
     }).join("");
     vc.innerHTML = `
       <div class="card">
-        <div class="card-title"><span>${state.tab === "report" ? "任務報告與全市場量化掃描" : "產業同業評分與位階比較"}</span><span class="pill">點擊列可切換標的</span></div>
+        <div class="card-title">
+          <span>${state.tab === "report" ? "盤後自選股快速掃描（任務報告）" : "產業同業評分與位階比較"}</span>
+          <span class="pill">共 ${scanCodes.length} 檔標的</span>
+        </div>
         <table>
-          <thead><tr><th>代號</th><th>名稱</th><th>產業</th><th>收盤</th><th>漲幅</th><th>AI評分</th><th>主力語意</th></tr></thead>
+          <thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲幅</th><th>AI評分</th><th>支撐/壓力</th><th>主力語意</th><th>快捷動作</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
     `;
-    vc.querySelectorAll("tbody tr").forEach(tr => {
-      tr.onclick = () => { state.code = tr.dataset.pick; state.tab = "overview"; renderAll(); };
+    vc.querySelectorAll("button[data-act]").forEach(btn => {
+      btn.onclick = () => {
+        state.code = btn.dataset.c;
+        state.tab = btn.dataset.act === "kline" ? "kline" : "backtest";
+        saveState();
+        renderAll();
+      };
     });
     return;
   }
@@ -491,7 +648,7 @@ function renderView(st, series) {
       <div class="card">
         <div class="card-title"><span>01 主 K 線與支撐壓力（${st.code} ${st.name}）</span><span class="pill">${activeTabObj.label}</span></div>
         <canvas id="mainChart"></canvas>
-        <div style="display:flex;gap:14px;font-size:12px;color:var(--muted);">
+        <div style="display:flex;gap:14px;font-size:12px;color:var(--muted);flex-wrap:wrap;">
           <span>支撐參考：<strong>${sup}</strong></span>
           <span>壓力參考：<strong>${res}</strong></span>
           <span>主力語意：<strong>${st.signal}</strong></span>
@@ -504,13 +661,45 @@ function renderView(st, series) {
       </div>
     </div>
   `;
-  drawKlineCanvas(document.getElementById("mainChart"), series, { range: 70, drawings: state.drawings });
+  drawKlineCanvas(document.getElementById("mainChart"), series, { range: 70, drawings, sup, res });
   drawBarCanvas(
     document.getElementById("barChart"),
     ["D-4", "D-3", "D-2", "D-1", "今日"],
     [1200, -850, 2400, -1450, st.chg >= 0 ? 3664 : -1820],
     `${st.code} 法人買賣超模擬（張）`
   );
+}
+
+function exportFullHtmlReport(st) {
+  const bt = calcBacktest(st);
+  const lv = getLevels(st);
+  const drawings = getDrawings(st.code);
+  const watchRows = state.watchlist.map(c => {
+    const w = getStock(c);
+    const wLv = getLevels(w);
+    return `<tr><td>${w.code}</td><td>${w.name}</td><td>${w.base}</td><td>${w.pct}</td><td>${w.score}/100</td><td>${wLv.sup} / ${wLv.res}</td><td>${w.signal}</td></tr>`;
+  }).join("");
+  const drawText = drawings.length
+    ? drawings.map(d => d.type === "hline" ? `${d.label || "水平線"}: ${d.price}` : "趨勢線").join("；")
+    : "尚無自訂畫線";
+
+  const htmlDoc = `<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8" /><title>${st.code} ${st.name} 盤後報告</title>
+<style>body{font-family:"Microsoft JhengHei",sans-serif;padding:24px;color:#0f172a;line-height:1.6;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;}</style>
+</head><body>
+  <h2>台股 AI 儀表板 — 盤後複盤報告（${st.code} ${st.name}）</h2>
+  <p><strong>收盤價：</strong>${st.base}（${st.pct}）｜<strong>AI 綜合評分：</strong>${st.score}/100｜<strong>支撐/壓力：</strong>${lv.sup} / ${lv.res}</p>
+  <p><strong>K線標註紀錄：</strong>${drawText}</p>
+  <p><strong>策略回測摘要：</strong>停損 ${state.stopLossPct}% / 停利 ${state.takeProfitPct}% / 持有 ${state.holdDays} 天｜勝率 ${bt.winRate}%｜期望值 ${bt.expRet}%｜最大回撤 -${bt.maxDd}%</p>
+  <h3>自選股盤後掃描清單</h3>
+  <table><thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲幅</th><th>AI評分</th><th>支撐/壓力</th><th>主力語意</th></tr></thead><tbody>${watchRows}</tbody></table>
+</body></html>`;
+
+  const blob = new Blob([htmlDoc], { type: "text/html;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${st.code}_afterhours_report.html`;
+  a.click();
 }
 
 function renderAll() {
@@ -523,24 +712,32 @@ function renderAll() {
 
 document.getElementById("analyzeBtn").onclick = () => {
   const val = document.getElementById("codeInput").value.trim();
-  if (val) state.code = val;
+  if (val) { state.code = val; state.pendingPt = null; saveState(); }
   renderAll();
 };
 document.getElementById("codeInput").onkeydown = (e) => {
   if (e.key === "Enter") document.getElementById("analyzeBtn").click();
 };
 document.getElementById("addWatchBtn").onclick = () => {
-  if (!state.watchlist.includes(state.code)) {
-    state.watchlist.push(state.code);
+  const clean = state.code.trim().toUpperCase();
+  if (clean && !state.watchlist.includes(clean)) {
+    state.watchlist.push(clean);
+    saveState();
     renderAll();
   }
 };
+document.getElementById("wfScanBtn").onclick = () => { state.tab = "report"; saveState(); renderAll(); };
+document.getElementById("wfKlineBtn").onclick = () => { state.tab = "kline"; saveState(); renderAll(); };
+document.getElementById("wfBacktestBtn").onclick = () => { state.tab = "backtest"; saveState(); renderAll(); };
+document.getElementById("wfExportBtn").onclick = () => exportFullHtmlReport(getStock(state.code));
+
 document.getElementById("cycleThemeBtn").onclick = () => {
   document.body.classList.remove(...THEMES.map(x => x.cls).filter(Boolean));
   state.themeIdx = (state.themeIdx + 1) % THEMES.length;
   const th = THEMES[state.themeIdx];
   if (th.cls) document.body.classList.add(th.cls);
   document.getElementById("cycleThemeBtn").textContent = `切換配色：${th.name}`;
+  saveState();
   renderAll();
 };
 document.getElementById("exportCsvBtn").onclick = () => {
@@ -552,15 +749,7 @@ document.getElementById("exportCsvBtn").onclick = () => {
   a.download = `${st.code}_radar_series.csv`;
   a.click();
 };
-document.getElementById("exportHtmlBtn").onclick = () => {
-  const st = getStock(state.code);
-  const htmlDoc = `<!DOCTYPE html><html lang="zh-Hant"><meta charset="UTF-8"><title>${st.code} 離線報告</title><body><h2>${st.code} ${st.name} 離線分析報告</h2><p>收盤：${st.base}（${st.pct}）｜評分：${st.score}/100｜主力語意：${st.signal}</p></body></html>`;
-  const blob = new Blob([htmlDoc], { type: "text/html;charset=utf-8;" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `${st.code}_radar_report.html`;
-  a.click();
-};
+document.getElementById("exportHtmlBtn").onclick = () => exportFullHtmlReport(getStock(state.code));
 
 window.onresize = () => renderAll();
 renderAll();
