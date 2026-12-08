@@ -2117,7 +2117,9 @@ function runBigDataRiskAnalysis() {
     if (window.BIGDATA_API_BASE) {
       baseCandidates.push(String(window.BIGDATA_API_BASE).replace(/\/+$/, ""));
     }
-    if (window.location && /^https?:\/\//i.test(window.location.origin)) {
+    const host = (window.location && window.location.hostname) || "";
+    const isLocal = host === "127.0.0.1" || host === "localhost";
+    if ((isLocal || window.ENABLE_BACKEND_BIGDATA === true) && window.location && /^https?:\/\//i.test(window.location.origin)) {
       baseCandidates.push(window.location.origin);
     }
 
