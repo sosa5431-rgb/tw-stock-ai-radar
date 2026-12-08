@@ -241,7 +241,7 @@
       <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <button type="button" class="btn" onclick="loadBigDataTarget('NVDA')">載入範例：NVDA 輝達</button>
         <button type="button" class="btn" onclick="loadBigDataTarget(state.code || '2330')">帶入目前看盤標的</button>
-        <button type="button" class="btn" onclick="syncBigDataABNow()">重新執行 AI 研判</button>
+        <button type="button" class="btn" onclick="resetAndRecomputeBaseline()">重新執行 AI 研判</button>
       </div>
     </div>
     <div id="bigdataSummaryBox"></div>
@@ -2251,7 +2251,7 @@ function runBigDataRiskAnalysis() {
     const sideProb = Math.max(5, 100 - upProb - downProb);
     const riskScore = Math.max(20, Math.min(95, Math.round(58 - weightedNet * 0.75)));
     const calcNote = "原始權重正負合計：" + (posRaw >= 0 ? "+" : "") + posRaw + " / " + negRaw + "（淨值 " + (posRaw + negRaw >= 0 ? "+" : "") + (posRaw + negRaw) + "）；可信度加權後淨影響：" + (weightedNet >= 0 ? "+" : "") + weightedNet.toFixed(1) + "。";
-    const engineStatus = window.__liveEngineStatusText || ("A + B 雙引擎已就緒（目前載入 " + targetCode + " 專屬深度事件庫 ＋ 即時快訊詞庫加權）");
+    const engineStatus = window.__liveEngineStatusText || ("📌 基準事件＋盤面模式（目前載入 " + targetCode + " 專屬核心事件庫＋最新盤面估值；點右側按鈕可執行 A+B 即時抓取融合）");
 
     box.innerHTML = [
       '<div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; padding:10px 12px; border-radius:10px; background:rgba(30,41,59,0.55); border:1px solid rgba(148,163,184,0.22);">',
@@ -2319,7 +2319,7 @@ function runBigDataRiskAnalysis() {
         '    <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">',
         '      <button type="button" class="btn" onclick="loadBigDataTarget(\'NVDA\')">載入範例：NVDA 輝達</button>',
         '      <button type="button" class="btn" onclick="loadBigDataTarget((window.state && state.code) || \'2330\')">帶入目前看盤標的</button>',
-        '      <button type="button" class="btn" onclick="syncBigDataABNow()">重新執行 AI 研判</button>',
+        '      <button type="button" class="btn" onclick="resetAndRecomputeBaseline()">重新執行 AI 研判</button>',
         '    </div>',
         '  </div>',
         '  <div id="bigdataSummaryBox"></div>',
