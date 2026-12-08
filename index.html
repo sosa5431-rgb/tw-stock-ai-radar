@@ -436,7 +436,7 @@ async function syncPublicMarketData(code, force) {
       return;
     }
   } catch (_) {}
-  state.sourceLabel = "尚未連線後端服務（請確認 server.py 已啟動）";
+  state.sourceLabel = "尚未連線後端服務（" + (err && err.message ? err.message : String(err || "fetch error")) + "）";
   renderAll();
 }
 
@@ -461,7 +461,7 @@ async function syncWatchlistBatch(force) {
       ? "真實公開資料 (" + updatedCount + "/" + state.watchlist.length + " 檔已同步)"
       : "尚未連線後端服務";
   } catch (_) {
-    state.sourceLabel = "尚未連線後端服務";
+    state.sourceLabel = "尚未連線後端服務（批次逾時或回傳異常）";
   }
   saveState();
   renderAll();
