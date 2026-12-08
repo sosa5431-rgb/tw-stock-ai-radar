@@ -1207,6 +1207,41 @@ document.getElementById("analyzeBtn").onclick = () => {
     state.code = val;
     state.pendingPt = null;
     state.countdownSec = POLL_INTERVAL_SEC;
+    if (badge) badge.textContent = "資料源：批次更新全自選中...";
+    let updatedCount = 0;
+    try {
+      const query = encodeURIComponent(state.watchlist.join(","));
+      const q = force ? "&force=1" : "";
+      const res = await fetchWithTimeout(getApiBase() + "/api/batch?codes=" + query + q, 25000);
+      if (res && res.ok && res.items) {
+        Object.keys(res.items).forEach(c => {
+          const d = res.items[c];
+          if (d && d.ok && typeof d.base === "number" && d.base > 0) {
+            applyPayloadToOverride(c, d);
+            updatedCount += 1;
+          }
+        });
+      }
+    } catch (_) {}
+
+    if (updatedCount === 0 && Array.isArray(state.watchlist) && state.watchlist.length > 0) {
+      const qSingle = force ? "&force=1" : "";
+      for (const code of state.watchlist) {
+        try {
+          const d = await fetchWithTimeout(getApiBase() + "/api/stock?code=" + encodeURIComponent(code) + qSingle, 12000);
+          if (d && d.ok && typeof d.base === "number" && d.base > 0) {
+            applyPayloadToOverride(code, d);
+            updatedCount += 1;
+          }
+        } catch (__) {}
+      }
+    }
+
+    if (updatedCount > 0) {
+      state.sourceLabel = "已同步公開資料 (" + updatedCount + "/" + state.watchlist.length + " 檔已同步)";
+    } else if (!state.sourceLabel || state.sourceLabel.indexOf("尚未連線後端服務") === 0) {
+      state.sourceLabel = "尚未連線後端服務（請確認 server.py 已啟動）";
+    }
     saveState();
     renderAll();
     syncPublicMarketData(state.code, false);
