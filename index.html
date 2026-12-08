@@ -244,7 +244,8 @@
         <button type="button" class="btn" onclick="resetAndRecomputeBaseline()">重新執行 AI 研判</button>
       </div>
     </div>
-    <div id="bigdataSummaryBox"></div>
+    <div id="bigdataWatchlistBar" style="margin-bottom:12px;"></div>
+  <div id="bigdataSummaryBox"></div>
     <div id="bigdataEventsBox" style="margin-top:16px;"></div>
   </div>
 </section>
@@ -2166,6 +2167,7 @@ function runBigDataRiskAnalysis() {
   window.resetAndRecomputeBaseline = function() {
     const targetCode = String(window.__activeBigDataCode || ((window.state && window.state.code) || "NVDA")).trim().toUpperCase();
     window.__activeBigDataCode = targetCode;
+    renderBigDataWatchlistBar(targetCode);
     window.__liveExtraSignalsByCode = window.__liveExtraSignalsByCode || {};
     delete window.__liveExtraSignalsByCode[targetCode];
     window.__skipAppNewsOnce = true;
@@ -2178,6 +2180,7 @@ function runBigDataRiskAnalysis() {
   window.syncBigDataABNow = async function() {
     const targetCode = String(window.__activeBigDataCode || ((window.state && window.state.code) || "NVDA")).trim().toUpperCase();
     window.__activeBigDataCode = targetCode;
+    renderBigDataWatchlistBar(targetCode);
     window.__skipAppNewsOnce = false;
 
     const nowStr = new Date().toLocaleTimeString("zh-TW", { hour12: false });
@@ -2202,6 +2205,105 @@ function runBigDataRiskAnalysis() {
 
     window.runBigDataRiskAnalysis();
   };
+  window.selectBigDataWatchlistItem = function(code) {
+    const cleanCode = String(code || "").trim().toUpperCase();
+    if (!cleanCode) return;
+    window.__activeBigDataCode = cleanCode;
+    if (window.state) {
+      window.state.code = cleanCode;
+    }
+    window.__skipAppNewsOnce = true;
+    const nowStr = new Date().toLocaleTimeString("zh-TW", { hour12: false });
+    window.__liveEngineStatusText = "📌 [" + nowStr + "] 已切換看盤標的為 " + cleanCode + "，並完成基準事件＋盤面重算（可點右側按鈕執行 A+B 即時抓取）";
+    window.runBigDataRiskAnalysis();
+  };
+
+  function collectWatchlistItems() {
+    const map = new Map();
+    const fallbackList = [
+      { code: "2330", name: "台積電" },
+      { code: "2317", name: "鴻海" },
+      { code: "2454", name: "聯發科" },
+      { code: "2382", name: "廣達" },
+      { code: "0050", name: "元大台灣50" },
+      { code: "0056", name: "元大高股息" },
+      { code: "NVDA", name: "輝達" }
+    ];
+
+    const candidates = [];
+    if (window.state) {
+      if (Array.isArray(window.state.watchlist)) candidates.push(...window.state.watchlist);
+      if (Array.isArray(window.state.stocks)) candidates.push(...window.state.stocks);
+      if (Array.isArray(window.state.customStocks)) candidates.push(...window.state.customStocks);
+      if (window.state.code) candidates.unshift(window.state.code);
+    }
+
+    candidates.forEach(function(item) {
+      if (typeof item === "string") {
+        const c = item.trim().toUpperCase();
+        if (c && !map.has(c)) {
+          const st = (typeof getStock === "function") ? getStock(c) : null;
+          const prof = BIGDATA_PROFILES[c];
+          const nm = (st && st.name) || (prof && prof.name.split(" ")[0]) || "";
+          map.set(c, { code: c, name: nm });
+        }
+      } else if (item && typeof item === "object") {
+        const c = String(item.code || item.symbol || item.ticker || "").trim().toUpperCase();
+        if (c && !map.has(c)) {
+          const prof = BIGDATA_PROFILES[c];
+          const nm = item.name || (prof && prof.name.split(" ")[0]) || "";
+          map.set(c, { code: c, name: nm });
+        }
+      }
+    });
+
+    fallbackList.forEach(function(it) {
+      if (!map.has(it.code)) {
+        map.set(it.code, it);
+      } else if (!map.get(it.code).name) {
+        map.get(it.code).name = it.name;
+      }
+    });
+
+    return Array.from(map.values());
+  }
+
+  function renderBigDataWatchlistBar(activeCode) {
+    let bar = document.getElementById("bigdataWatchlistBar");
+    const summaryBox = document.getElementById("bigdataSummaryBox");
+    if (!bar && summaryBox && summaryBox.parentNode) {
+      bar = document.createElement("div");
+      bar.id = "bigdataWatchlistBar";
+      bar.style.marginBottom = "12px";
+      summaryBox.parentNode.insertBefore(bar, summaryBox);
+    }
+    if (!bar) return;
+
+    const items = collectWatchlistItems();
+    const cur = String(activeCode || "").toUpperCase();
+
+    const chipsHtml = items.map(function(it) {
+      const isSelected = it.code === cur;
+      const chipStyle = isSelected
+        ? "padding:6px 11px; border-radius:999px; border:1px solid #38bdf8; background:rgba(56,189,248,0.22); color:#f8fafc; font-weight:700; font-size:12px; cursor:pointer; box-shadow:0 0 0 1px rgba(56,189,248,0.35);"
+        : "padding:6px 11px; border-radius:999px; border:1px solid rgba(148,163,184,0.3); background:rgba(15,23,42,0.45); color:#cbd5e1; font-weight:500; font-size:12px; cursor:pointer;";
+      const label = it.name ? (it.code + " " + it.name) : it.code;
+      return '<button type="button" style="' + chipStyle + '" onclick="selectBigDataWatchlistItem(\'' + it.code + '\')">' + label + '</button>';
+    }).join("\n");
+
+    bar.innerHTML = [
+      '<div style="padding:10px 12px; border-radius:10px; background:rgba(15,23,42,0.5); border:1px solid rgba(148,163,184,0.22); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">',
+      '  <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">',
+      '    <span style="font-size:12px; font-weight:700; color:#93c5fd; margin-right:4px;">📌 目前看盤標的（點選直接帶入研判）：</span>',
+      chipsHtml,
+      '  </div>',
+      '  <div style="display:flex; align-items:center; gap:6px;">',
+      '    <input id="bigdataCustomTickerInput" type="text" placeholder="輸入代號如 2603" style="width:120px; padding:5px 8px; border-radius:8px; border:1px solid rgba(148,163,184,0.35); background:rgba(15,23,42,0.75); color:#f8fafc; font-size:12px;" onkeydown="if(event.key===\'Enter\'){selectBigDataWatchlistItem(this.value);}" />',
+      '    <button type="button" class="btn" style="padding:5px 10px; font-size:12px;" onclick="selectBigDataWatchlistItem(document.getElementById(\'bigdataCustomTickerInput\').value)">帶入研判</button>',
+      '  </div>',
+      '</div>'
+    ].join("\n");
+  }
   window.loadBigDataTarget = function(code) {
     window.__activeBigDataCode = String(code || "NVDA").trim().toUpperCase();
     window.openBigDataTab();
@@ -2214,6 +2316,7 @@ function runBigDataRiskAnalysis() {
 
     const targetCode = String(window.__activeBigDataCode || ((window.state && window.state.code) || "NVDA")).trim().toUpperCase();
     window.__activeBigDataCode = targetCode;
+    renderBigDataWatchlistBar(targetCode);
 
     const st = (typeof getStock === "function") ? getStock(targetCode) : null;
     const base = BIGDATA_PROFILES[targetCode];
@@ -2357,7 +2460,8 @@ function runBigDataRiskAnalysis() {
         '      <button type="button" class="btn" onclick="resetAndRecomputeBaseline()">重新執行 AI 研判</button>',
         '    </div>',
         '  </div>',
-        '  <div id="bigdataSummaryBox"></div>',
+        '  <div id="bigdataWatchlistBar" style="margin-bottom:12px;"></div>
+  <div id="bigdataSummaryBox"></div>',
         '  <div id="bigdataEventsBox" style="margin-top:16px;"></div>',
         '</div>'
       ].join("\n");
