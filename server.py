@@ -1,18 +1,21 @@
 ﻿import json
 import re
+import time
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 HOST = "127.0.0.1"
 PORT = 8765
+CACHE_TTL_SEC = 180
+_CACHE = {}
 
 
 def fetch_json(url: str, timeout: float = 5.0):
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) StockRadarLocal/1.0",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) StockRadarLocal/1.1",
             "Accept": "application/json,text/plain,*/*",
         },
     )
@@ -110,9 +113,40 @@ def get_twse_day_all(code: str):
     return None
 
 
+def resolve_code(code: str):
+    now = time.time()
+    hit = _CACHE.get(code)
+    if hit and (now - hit["ts"]) < CACHE_TTL_SEC:
+        return hit["payload"]
+
+    payload = None
+    for fn in (get_yahoo_series, get_twse_day_all):
+        try:
+            payload = fn(code)
+            if payload and payload.get("ok"):
+                break
+        except Exception:
+            payload = None
+
+    if not payload:
+        payload = {"ok": False, "code": code, "reason": "public source unavailable"}
+    else:
+        _CACHE[code] = {"ts": now, "payload": payload}
+    return payload
+
+
 class RadarHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=".", **kwargs)
+
+    def send_json(self, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -120,26 +154,19 @@ class RadarHandler(SimpleHTTPRequestHandler):
             qs = parse_qs(parsed.query)
             raw_code = (qs.get("code") or ["2330"])[0].strip().upper()
             code = re.sub(r"[^0-9A-Za-z]", "", raw_code) or "2330"
+            self.send_json(resolve_code(code))
+            return
 
-            payload = None
-            for fn in (get_yahoo_series, get_twse_day_all):
-                try:
-                    payload = fn(code)
-                    if payload and payload.get("ok"):
-                        break
-                except Exception:
-                    payload = None
-
-            if not payload:
-                payload = {"ok": False, "code": code, "reason": "public source unavailable"}
-
-            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+        if parsed.path == "/api/batch":
+            qs = parse_qs(parsed.query)
+            raw_codes = (qs.get("codes") or ["2330"])[0]
+            codes = []
+            for part in raw_codes.split(","):
+                c = re.sub(r"[^0-9A-Za-z]", "", part.strip().upper())
+                if c and c not in codes:
+                    codes.append(c)
+            items = {c: resolve_code(c) for c in codes[:12]}
+            self.send_json({"ok": True, "items": items})
             return
 
         if parsed.path == "/" or parsed.path == "":

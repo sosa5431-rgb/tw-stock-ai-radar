@@ -313,6 +313,44 @@ async function fetchWithTimeout(url, ms = 4500) {
   }
 }
 
+async function syncWatchlistBatch() {
+  const badge = document.getElementById("dataSourceBadge");
+  if (badge) badge.textContent = "資料源：批次更新自選中...";
+  const apiBase = (window.location.port === "8765") ? "" : "http://127.0.0.1:8765";
+  try {
+    const query = encodeURIComponent(state.watchlist.join(","));
+    const res = await fetchWithTimeout(`${apiBase}/api/batch?codes=${query}`, 8000);
+    let updatedCount = 0;
+    if (res && res.ok && res.items) {
+      Object.keys(res.items).forEach(c => {
+        const d = res.items[c];
+        if (d && d.ok && typeof d.base === "number" && d.base > 0) {
+          const ov = {
+            base: d.base,
+            open: d.open ?? d.base,
+            high: d.high ?? d.base,
+            low: d.low ?? d.base,
+            chg: d.chg ?? 0,
+            pct: d.pct ?? "0.00%",
+            vol: d.vol ?? "0"
+          };
+          if (d.name) ov.name = d.name;
+          if (Array.isArray(d.series) && d.series.length >= 10) ov.customSeries = d.series;
+          state.liveOverrideByCode[c] = ov;
+          updatedCount += 1;
+        }
+      });
+    }
+    state.sourceLabel = updatedCount > 0
+      ? `批次公開資料 (${updatedCount}/${state.watchlist.length} 檔已更新)`
+      : "離線模擬引擎（批次端點未回傳）";
+  } catch (_) {
+    state.sourceLabel = "離線模擬引擎（批次逾時或未啟動代理）";
+  }
+  saveState();
+  renderAll();
+}
+
 async function syncPublicMarketData(code) {
   const clean = (code || state.code).trim().toUpperCase();
   const badge = document.getElementById("dataSourceBadge");
@@ -934,7 +972,7 @@ function renderView(st, series) {
               <option value="bull" ${state.scanFilter === "bull" ? "selected" : ""}>偏多評分 ≥ 60</option>
               <option value="watch" ${state.scanFilter === "watch" ? "selected" : ""}>震盪留意 &lt; 60</option>
             </select>
-            <button class="btn sm sec" id="toggleSortBtn">評分排序：${state.sortByScoreDesc ? "高到低 ↓" : "預設"}</button>
+            <button class="btn sm sec" id="toggleSortBtn">評分排序：${state.sortByScoreDesc ? "高到低 ↓" : "預設"}</button>`n            <button class="btn sm" id="batchSyncBtn">批次更新自選</button>
             <span class="pill">顯示 ${filtered.length} 檔</span>
           </div>
         </div>
@@ -945,7 +983,7 @@ function renderView(st, series) {
       </div>
     `;
     document.getElementById("scanFilterSel").onchange = (e) => { state.scanFilter = e.target.value; saveState(); renderView(st, series); };
-    document.getElementById("toggleSortBtn").onclick = () => { state.sortByScoreDesc = !state.sortByScoreDesc; saveState(); renderView(st, series); };
+    document.getElementById("toggleSortBtn").onclick = () => { state.sortByScoreDesc = !state.sortByScoreDesc; saveState(); renderView(st, series); };`n    const bBtn = document.getElementById("batchSyncBtn"); if (bBtn) bBtn.onclick = () => syncWatchlistBatch();
     vc.querySelectorAll("button[data-act]").forEach(btn => {
       btn.onclick = () => {
         const targetCode = btn.dataset.c;
