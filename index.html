@@ -1270,7 +1270,7 @@ function exportFullHtmlReport(st) {
     "<p><strong>持倉設定：</strong>" + posTxt + "</p>" +
     "<p><strong>K線標註紀錄：</strong>" + drawText + "</p>" +
     "<p><strong>策略回測摘要：</strong>停損 " + state.stopLossPct + "% / 停利 " + state.takeProfitPct + "% / 持有 " + state.holdDays + " 天｜勝率估算 " + bt.winRate + "%｜期望值 " + bt.expRet + "%｜最大回撤 -" + bt.maxDd + "%</p>" +
-    "<h3>自選股盤後掃描清單</h3><table><thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲幅</th><th>三大法人</th><th>風險分數</th><th>綜合評分</th><th>20日支撐/壓力</th><th>主力語意</th></tr></thead><tbody>" + watchRows + "</tbody></table><script>
+    "<h3>自選股盤後掃描清單</h3><table><thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲幅</th><th>三大法人</th><th>風險分數</th><th>綜合評分</th><th>20日支撐/壓力</th><th>主力語意</th></tr></thead><tbody>" + watchRows + "</tbody></table>
 
 </script>
 <script>
@@ -1279,7 +1279,6 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   });
 }
-</script>
 </script>
 <script>
   const blob = new Blob([htmlDoc], { type: "text/html;charset=utf-8;" });
@@ -1361,8 +1360,6 @@ window.onresize = () => renderAll();
 renderAll();
 setTimeout(() => { syncMacroData(false); syncPublicMarketData(state.code, false); }, 200);
 setTimeout(() => { syncWatchlistBatch(false); }, 1000);
-</script>
-<script>
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
