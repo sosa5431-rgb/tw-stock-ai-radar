@@ -1048,27 +1048,98 @@ function renderView(st, series) {
     return;
   }
 
-  if (state.tab === "fundamental" || state.tab === "valuation") {
-    const cheap = Number((st.base * 0.85).toFixed(1));
-    const fair = Number((st.base * 0.96).toFixed(1));
-    const exp = Number((st.base * 1.12).toFixed(1));
-    const valBadge = st.valReal ? '<span class="pill ok">真實證交所/櫃買估值</span>' : '<span class="pill">離線估算估值</span>';
-    vc.innerHTML =
-      '<div class="grid-2">' +
-      '<div class="card"><div class="card-title"><span>財報估值指標（' + st.code + ' ' + st.name + '）</span>' + valBadge + '</div>' +
-      '<div class="table-wrap"><table><thead><tr><th>估值指標</th><th>最新數值</th><th>資料來源與位階說明</th></tr></thead><tbody>' +
-      '<tr><td>本益比 (PE)</td><td><strong>' + st.pe + ' 倍</strong></td><td>' + (st.valReal ? "TWSE/TPEx 官方公告本益比" : "離線估算參考") + '</td></tr>' +
-      '<tr><td>股價淨值比 (PB)</td><td><strong>' + st.pb + ' 倍</strong></td><td>' + (st.valReal ? "TWSE/TPEx 官方公告淨值比" : "離線估算參考") + '</td></tr>' +
-      '<tr><td>現金殖利率</td><td><strong>' + st.yield + '%</strong></td><td>' + (st.valReal ? "TWSE/TPEx 官方公告殖利率" : "離線估算參考") + '</td></tr>' +
-      '<tr><td>推估每股盈餘 (EPS)</td><td><strong>' + st.eps + ' 元</strong></td><td>依收盤價 / 本益比推算</td></tr>' +
-      '</tbody></table></div></div>' +
-      '<div class="card"><div class="card-title"><span>20 日高低區間與價格帶參考</span><span class="pill">現價 ' + st.base + '</span></div>' +
-      '<div class="table-wrap"><table><thead><tr><th>價格區間帶</th><th>低檔參考</th><th>中軸參考</th><th>高檔參考</th></tr></thead><tbody>' +
-      '<tr><td>20 日技術區間</td><td class="down">' + sup + '</td><td>' + ((sup + res) / 2).toFixed(1) + '</td><td class="up">' + res + '</td></tr>' +
-      '<tr><td>折溢價試算區間</td><td class="down"><strong>' + cheap + '</strong></td><td><strong>' + fair + '</strong></td><td class="up"><strong>' + exp + '</strong></td></tr>' +
-      '</tbody></table></div><div style="font-size:12px;color:var(--muted);">目前現價 ' + st.base + '，20 日支撐位為 ' + sup + '，壓力位為 ' + res + '。</div></div></div>';
-    return;
-  }
+  if (state.tab === "fundamental") {
+          const valScore = (st.valueScore !== undefined && st.valueScore !== null) ? st.valueScore : "--";
+          const riskScore = (st.riskScore !== undefined && st.riskScore !== null) ? st.riskScore : "--";
+          const quantScore = (st.quantScore !== undefined && st.quantScore !== null) ? st.quantScore : "--";
+          const epsNum = Number(st.eps);
+          const peNum = Number(st.pe);
+          const pbNum = Number(st.pb);
+          const yieldNum = Number(st.yield);
+          const fundBadge = st.valReal
+            ? '<span class="pill ok">基本面與財報數據同步</span>'
+            : '<span class="pill">營運體質與離線參考</span>';
+          const profitNote = (!Number.isNaN(epsNum) && epsNum > 0)
+            ? ("推估每股盈餘 " + epsNum.toFixed(2) + " 元，具備正獲利基礎，需持續追蹤營收與毛利延續性。")
+            : "目前缺乏正 EPS 數據或處於波動階段，建議特別留意虧損與現金流壓力。";
+          const structureNote = (!Number.isNaN(pbNum) && pbNum > 0)
+            ? ("目前淨值比約 " + pbNum + " 倍、殖利率約 " + (Number.isNaN(yieldNum) ? "--" : yieldNum) + "%；基本面分頁著重營運體質與檢核，估值高低位階請搭配左側「財報估值」分頁對照。")
+            : "基本面分頁著重營運體質與核心檢核，估值倍數與價格區間請搭配左側「財報估值」分頁對照。";
+
+          vc.innerHTML =
+            '<div class="grid-2">' +
+              '<div class="card"><div class="card-title"><span>基本面營運體質總覽（' + st.code + ' ' + st.name + '）</span>' + fundBadge + '</div>' +
+              '<div class="table-wrap"><table><thead><tr><th>基本面構面</th><th>現況指標 / 評分</th><th>研判重點</th></tr></thead><tbody>' +
+                '<tr><td>獲利與 EPS 體質</td><td><strong>' + (Number.isNaN(epsNum) ? "--" : epsNum.toFixed(2) + " 元") + '</strong></td><td>' + profitNote + '</td></tr>' +
+                '<tr><td>價值 / 風險 / 量化評分</td><td><strong>' + valScore + ' / ' + riskScore + ' / ' + quantScore + '</strong></td><td>綜合檢視基本面支撐度與風險承受度</td></tr>' +
+                '<tr><td>標的定位與口徑</td><td><strong>' + (st.sector || st.group || "台股標的") + '</strong></td><td>區分個股營運體質與 ETF 成分股結構差異</td></tr>' +
+              '</tbody></table></div></div>' +
+              '<div class="card"><div class="card-title"><span>基本面檢核與交叉驗證重點</span><span class="pill">收盤 ' + st.base + '</span></div>' +
+              '<p><strong>營運體質觀察：</strong>' + structureNote + '</p>' +
+              '<p><strong>財報交叉檢核：</strong>對照營收成長趨勢、毛利率變化與本益比（目前約 ' + (Number.isNaN(peNum) ? "--" : peNum + " 倍") + '）是否匹配，避免基本面轉弱卻誤判為低檔。</p>' +
+              '<div style="font-size:12px;color:var(--muted);">提醒：本分頁聚焦公司營運與基本面體質；若要查看 PE/PB 倍數與高低價格帶，請切換至「財報估值」。</div>' +
+            '</div>' +
+            '</div>';
+          return;
+        }
+
+        if (state.tab === "fundamental") {
+          const valScore = (st.valueScore !== undefined && st.valueScore !== null) ? st.valueScore : "--";
+          const riskScore = (st.riskScore !== undefined && st.riskScore !== null) ? st.riskScore : "--";
+          const quantScore = (st.quantScore !== undefined && st.quantScore !== null) ? st.quantScore : "--";
+          const epsNum = Number(st.eps);
+          const peNum = Number(st.pe);
+          const pbNum = Number(st.pb);
+          const yieldNum = Number(st.yield);
+          const fundBadge = st.valReal
+            ? '<span class="pill ok">基本面與財報數據同步</span>'
+            : '<span class="pill">營運體質與離線參考</span>';
+          const profitNote = (!Number.isNaN(epsNum) && epsNum > 0)
+            ? ("推估每股盈餘 " + epsNum.toFixed(2) + " 元，具備正獲利基礎，需持續追蹤營收與毛利延續性。")
+            : "目前缺乏正 EPS 數據或處於波動階段，建議特別留意虧損與現金流壓力。";
+          const structureNote = (!Number.isNaN(pbNum) && pbNum > 0)
+            ? ("目前淨值比約 " + pbNum + " 倍、殖利率約 " + (Number.isNaN(yieldNum) ? "--" : yieldNum) + "%；基本面分頁著重營運體質與檢核，估值高低位階請搭配左側「財報估值」分頁對照。")
+            : "基本面分頁著重營運體質與核心檢核，估值倍數與價格區間請搭配左側「財報估值」分頁對照。";
+
+          vc.innerHTML =
+            '<div class="grid-2">' +
+              '<div class="card"><div class="card-title"><span>基本面營運體質總覽（' + st.code + ' ' + st.name + '）</span>' + fundBadge + '</div>' +
+              '<div class="table-wrap"><table><thead><tr><th>基本面構面</th><th>現況指標 / 評分</th><th>研判重點</th></tr></thead><tbody>' +
+                '<tr><td>獲利與 EPS 體質</td><td><strong>' + (Number.isNaN(epsNum) ? "--" : epsNum.toFixed(2) + " 元") + '</strong></td><td>' + profitNote + '</td></tr>' +
+                '<tr><td>價值 / 風險 / 量化評分</td><td><strong>' + valScore + ' / ' + riskScore + ' / ' + quantScore + '</strong></td><td>綜合檢視基本面支撐度與風險承受度</td></tr>' +
+                '<tr><td>標的定位與口徑</td><td><strong>' + (st.sector || st.group || "台股標的") + '</strong></td><td>區分個股營運體質與 ETF 成分股結構差異</td></tr>' +
+              '</tbody></table></div></div>' +
+              '<div class="card"><div class="card-title"><span>基本面檢核與交叉驗證重點</span><span class="pill">收盤 ' + st.base + '</span></div>' +
+              '<p><strong>營運體質觀察：</strong>' + structureNote + '</p>' +
+              '<p><strong>財報交叉檢核：</strong>對照營收成長趨勢、毛利率變化與本益比（目前約 ' + (Number.isNaN(peNum) ? "--" : peNum + " 倍") + '）是否匹配，避免基本面轉弱卻誤判為低檔。</p>' +
+              '<div style="font-size:12px;color:var(--muted);">提醒：本分頁聚焦公司營運與基本面體質；若要查看 PE/PB 倍數與高低價格帶，請切換至「財報估值」。</div>' +
+            '</div>' +
+            '</div>';
+          return;
+        }
+
+        if (state.tab === "valuation") {
+          const cheap = Number((st.base * 0.85).toFixed(1));
+          const fair = Number((st.base * 0.96).toFixed(1));
+          const exp = Number((st.base * 1.12).toFixed(1));
+          const valBadge = st.valReal ? '<span class="pill ok">真實證交所/櫃買估值</span>' : '<span class="pill">離線估算估值</span>';
+          vc.innerHTML =
+            '<div class="grid-2">' +
+              '<div class="card"><div class="card-title"><span>財報估值指標（' + st.code + ' ' + st.name + '）</span>' + valBadge + '</div>' +
+              '<div class="table-wrap"><table><thead><tr><th>估值指標</th><th>最新數值</th><th>資料來源與位階說明</th></tr></thead><tbody>' +
+                '<tr><td>本益比（PE）</td><td><strong>' + st.pe + ' 倍</strong></td><td>' + (st.valReal ? "TWSE/TPEx 官方公告本益比" : "離線估算參考") + '</td></tr>' +
+                '<tr><td>股價淨值比（PB）</td><td><strong>' + st.pb + ' 倍</strong></td><td>' + (st.valReal ? "TWSE/TPEx 官方公告淨值比" : "離線估算參考") + '</td></tr>' +
+                '<tr><td>現金殖利率</td><td><strong>' + st.yield + '%</strong></td><td>' + (st.valReal ? "TWSE/TPEx 官方公告殖利率" : "離線估算參考") + '</td></tr>' +
+                '<tr><td>推估每股盈餘（EPS）</td><td><strong>' + st.eps + ' 元</strong></td><td>依收盤價 / 本益比推算</td></tr>' +
+              '</tbody></table></div></div>' +
+              '<div class="card"><div class="card-title"><span>20 日高低區間與價格帶參考</span><span class="pill">現價 ' + st.base + '</span></div>' +
+              '<div class="table-wrap"><table><thead><tr><th>價格區間帶</th><th>低檔參考</th><th>中軸參考</th><th>高檔參考</th></tr></thead><tbody>' +
+                '<tr><td>20 日技術區間</td><td class="down">' + sup + '</td><td>' + ((sup + res) / 2).toFixed(1) + '</td><td class="up">' + res + '</td></tr>' +
+                '<tr><td>折溢價試算區間</td><td class="down"><strong>' + cheap + '</strong></td><td><strong>' + fair + '</strong></td><td class="up"><strong>' + exp + '</strong></td></tr>' +
+              '</tbody></table></div><div style="font-size:12px;color:var(--muted);">目前現價 ' + st.base + '，20 日支撐位為 ' + sup + '，壓力位為 ' + res + '。</div></div>' +
+            '</div>';
+          return;
+        }
 
   if (state.tab === "news") {
     const RISK_KEYWORDS = [
