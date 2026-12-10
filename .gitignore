@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 .env
 *.bak_*
+video_studio/output_*/
+video_studio/**/output_*/
