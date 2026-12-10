@@ -165,6 +165,54 @@
   table { display: block; overflow-x: auto; white-space: nowrap; }
 }
 </style>
+
+<style id="watchlistChipBoxStyle">
+  .watch-chip, .watch-item, [data-watch], .wl-chip, .wl-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    margin: 3px 6px 3px 0;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 8px;
+    background: rgba(30, 41, 59, 0.65);
+  }
+  .watch-chip:hover, .watch-item:hover, [data-watch]:hover, .wl-chip:hover, .wl-item:hover {
+    border-color: rgba(129, 140, 248, 0.75);
+    background: rgba(51, 65, 85, 0.85);
+  }
+</style>
+
+
+<style id="watchlistTagCardStyle">
+  .tw-wl-pair-card {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 5px 11px !important;
+    margin: 4px 8px 4px 0 !important;
+    border-radius: 10px !important;
+    border: 1.5px solid #facc15 !important;
+    background: linear-gradient(180deg, rgba(52, 42, 14, 0.95), rgba(24, 24, 34, 0.96)) !important;
+    box-shadow: 0 0 12px rgba(250, 204, 21, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35) !important;
+    font-weight: 600 !important;
+    line-height: 1.25 !important;
+    transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
+  }
+  .tw-wl-pair-card:hover {
+    transform: translateY(-1px) !important;
+    border-color: #fef08a !important;
+    box-shadow: 0 0 18px rgba(254, 240, 138, 0.85), 0 4px 10px rgba(0, 0, 0, 0.4) !important;
+  }
+  .tw-wl-pair-card .watch-pick {
+    margin-right: 2px !important;
+  }
+  .tw-wl-pair-card .watch-del:hover {
+    color: #fca5a5 !important;
+    background: rgba(248, 113, 113, 0.25) !important;
+  }
+</style>
+
 </head>
 <body>
   <aside>
@@ -254,7 +302,7 @@
 const STORAGE_KEY = "wanle_tw_stock_ai_radar_v12";
 const POLL_INTERVAL_SEC = 30;
 const STOCKS = {
-  "2330": { name: "台積電", sector: "半導體業", group: "semi", base: 2280, chg: 100, pct: "+4.59%", vol: "67,300", open: 2225, high: 2295, low: 2205, score: 62, valueScore: 60, riskScore: 45, signal: "高檔法人買超", pe: 23.2, pb: 8.45, yield: 0.96, eps: 98.27 },
+  "2330": { name: "台積電", sector: "半導體業", group: "semi", base: 2280, chg: 100, pct: "+4.59%", vol: "67,300", open: 2225, high: 2295, low: 2205, score: 62, valueScore: 60, riskScore: 45, signal: "高檔法人買超", pe: 23.2, pb: 8.45, yield: 0.96, eps: 98.27 }, "00878": { name: "國泰永續高股息" }, "00919": { name: "群益台灣精選高息" }, "00929": { name: "復華台灣科技優息" },
   "2303": { name: "聯電", sector: "半導體業", group: "semi", base: 48.5, chg: 0.6, pct: "+1.25%", vol: "45,200", open: 48.0, high: 48.8, low: 47.9, score: 56, valueScore: 74, riskScore: 42, signal: "區間震盪觀察", pe: 13.1, pb: 1.18, yield: 5.80, eps: 3.70 },
   "2454": { name: "聯發科", sector: "半導體業", group: "semi", base: 1465, chg: -15, pct: "-1.01%", vol: "18,450", open: 1480, high: 1485, low: 1455, score: 54, valueScore: 64, riskScore: 48, signal: "高檔震盪整理", pe: 21.8, pb: 5.90, yield: 3.68, eps: 67.20 },
   "3711": { name: "日月光投控", sector: "半導體業", group: "semi", base: 168.0, chg: 2.5, pct: "+1.51%", vol: "22,600", open: 166.0, high: 169.0, low: 165.5, score: 61, valueScore: 72, riskScore: 44, signal: "封測需求穩健", pe: 17.2, pb: 2.15, yield: 3.40, eps: 9.77 },
@@ -299,7 +347,7 @@ let state = Object.assign({
   code: "2330",
   tab: "overview",
   themeIdx: 0,
-  watchlist: ["2330", "2317", "2454", "2382", "0050", "0056"],
+  watchlist: (function(){ try { const r = localStorage.getItem("tw_radar_wl_v7"); if (r !== null) { const a = JSON.parse(r); if (Array.isArray(a)) return a; } } catch(e){} return ["2330", "2317", "2454", "2382", "0050", "0056"]; })(),
   scanFilter: "all",
   sortByScoreDesc: true,
   kRange: 80,
@@ -321,6 +369,9 @@ let state = Object.assign({
   countdownSec: POLL_INTERVAL_SEC,
   sourceLabel: "尚未連線公開資料"
 }, saved || {});
+try { const _v6 = localStorage.getItem('tw_radar_wl_v6'); if (_v6 !== null) { const _a6 = JSON.parse(_v6); if (Array.isArray(_a6)) state.watchlist = _a6; } } catch (e) {}
+try { const _rawWl = localStorage.getItem('tw_radar_wl_saved'); if (_rawWl !== null) { const _arrWl = JSON.parse(_rawWl); if (Array.isArray(_arrWl)) state.watchlist = _arrWl; } } catch (e) {}
+if (saved && Array.isArray(saved.watchlist)) { state.watchlist = saved.watchlist.slice(); saveState(); }
 state.countdownSec = POLL_INTERVAL_SEC;
 
 function saveState() {
@@ -345,6 +396,8 @@ function saveState() {
       autoPoll: state.autoPoll
     }));
   } catch (_) {}
+
+  try { localStorage.setItem('tw_radar_wl_saved', JSON.stringify(Array.isArray(state.watchlist) ? state.watchlist : [])); } catch (e) {}
 }
 
 function getStock(code) {
@@ -683,23 +736,40 @@ function renderTopAndQuote(st) {
     badge.className = "pill " + (st.isReal ? "ok" : "");
   }
 
-  const chips = document.getElementById("quickChips");
-  chips.innerHTML = state.watchlist.map(c => {
-    const info = getStock(c);
-    const activeStyle = c === st.code ? "border-color:var(--accent);" : "";
-    return '<button class="btn sec sm" style="' + activeStyle + '" data-q="' + c + '">' + c + ' ' + info.name + '</button>';
-  }).join("");
-  chips.querySelectorAll("button").forEach(b => {
-    b.onclick = () => {
-      state.code = b.dataset.q;
-      state.pendingPt = null;
-      state.countdownSec = POLL_INTERVAL_SEC;
-      saveState();
-      renderAll();
-      syncPublicMarketData(state.code, false);
-      if (state.tab === "news") syncStockNews(getStock(state.code), false);
-    };
-  });
+  try { if (!window.__wlV6Done) { const _v6c = localStorage.getItem('tw_radar_wl_v6'); if (_v6c !== null) { const _a6c = JSON.parse(_v6c); if (Array.isArray(_a6c)) state.watchlist = _a6c; } window.__wlV6Done = true; } } catch (e) {}
+      const chips = document.getElementById("quickChips");
+      if (!state.watchlist.length) {
+        chips.innerHTML = '<span style="font-size:12px;color:var(--muted);">目前無自選標的，輸入代號後按「+ 加入自選」即可新增</span>';
+      } else {
+        chips.innerHTML = state.watchlist.map(c => {
+          const info = getStock(c);
+          const activeStyle = c === st.code ? "border-color:var(--accent);" : "";
+          return '<span class="btn sec sm" style="' + activeStyle + 'display:inline-flex;align-items:center;gap:6px;padding-right:6px;">' +
+            '<span class="watch-pick" data-q="' + c + '" style="cursor:pointer;margin-right:2px;">' + c + ' (' + ((info && info.name && !String(info.name).includes('台股標的')) ? info.name : ({'0050':'元大台灣50','0056':'元大高股息'}[c] || '股票名稱')) + ')</span>' +
+            '<span class="watch-del" data-del="' + c + '" title="移除自選" style="cursor:pointer;padding:0 4px;border-radius:4px;opacity:0.8;">×</span>' +
+          '</span>';
+        }).join("");
+        chips.querySelectorAll(".watch-pick").forEach(el => {
+          el.onclick = () => {
+            state.code = el.dataset.q;
+            state.pendingPt = null;
+            state.countdownSec = POLL_INTERVAL_SEC;
+            saveState();
+            renderAll();
+            syncPublicMarketData(state.code, false);
+          };
+        });
+        chips.querySelectorAll(".watch-del").forEach(el => {
+          el.onclick = (ev) => {
+            ev.stopPropagation();
+            const delCode = el.dataset.del;
+            state.watchlist = state.watchlist.filter(x => x !== delCode);
+            try { localStorage.setItem('tw_radar_wl_v6', JSON.stringify(Array.isArray(state.watchlist) ? state.watchlist : [])); } catch (e) {}
+            saveState();
+            renderAll();
+          };
+        });
+      }
 
   const upCls = st.chg >= 0 ? "up" : "down";
   const sign = st.chg >= 0 ? "+" : "";
@@ -1390,9 +1460,21 @@ document.getElementById("analyzeBtn").onclick = () => {
 };
 document.getElementById("codeInput").onkeydown = (e) => { if (e.key === "Enter") document.getElementById("analyzeBtn").click(); };
 document.getElementById("addWatchBtn").onclick = () => {
-  const clean = state.code.trim().toUpperCase();
-  if (clean && !state.watchlist.includes(clean)) { state.watchlist.push(clean); saveState(); renderAll(); syncPublicMarketData(clean, false); }
-};
+        const clean = state.code.trim().toUpperCase();
+        if (!clean) return;
+        if (state.watchlist.includes(clean)) {
+          state.watchlist = state.watchlist.filter(x => x !== clean);
+          saveState();
+          renderAll();
+        } else {
+          state.watchlist.push(clean);
+          saveState();
+          renderAll();
+          syncPublicMarketData(clean, false);
+        }
+      
+        try { localStorage.setItem('tw_radar_wl_v6', JSON.stringify(Array.isArray(state.watchlist) ? state.watchlist : [])); } catch (e) {}
+      };
 document.getElementById("togglePollBtn").onclick = () => {
   state.autoPoll = !state.autoPoll;
   if (state.autoPoll) state.countdownSec = POLL_INTERVAL_SEC;
@@ -2529,5 +2611,331 @@ function runBigDataRiskAnalysis() {
   });
 })();
 </script>
+
+<script>
+(function(){
+  const KEY = 'tw_radar_wl_v6';
+  function readSaved() {
+    try { const raw = localStorage.getItem(KEY); if (raw === null) return null; const arr = JSON.parse(raw); return Array.isArray(arr) ? arr : null; } catch (_) { return null; }
+  }
+  function writeSaved(arr) {
+    try { localStorage.setItem(KEY, JSON.stringify(Array.isArray(arr) ? arr : [])); } catch (_) {}
+  }
+  const initArr = readSaved();
+  if (initArr !== null && typeof state !== 'undefined') {
+    state.watchlist = initArr.slice();
+  }
+  window.addEventListener('DOMContentLoaded', function() {
+    const s = readSaved();
+    if (s !== null && typeof state !== 'undefined') {
+      state.watchlist = s.slice();
+      if (typeof renderAll === 'function') renderAll();
+    }
+  });
+  window.addEventListener('beforeunload', function() {
+    if (typeof state !== 'undefined' && Array.isArray(state.watchlist)) {
+      writeSaved(state.watchlist);
+    }
+  });
+})();
+</script>
+
+<script>
+(function(){
+  const LOCK_KEY = "tw_radar_wl_locked";
+  let lastSavedJson = null;
+
+  function loadLocked() {
+    try {
+      const raw = localStorage.getItem(LOCK_KEY);
+      if (raw === null) return null;
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveLocked(arr) {
+    try {
+      const clean = Array.isArray(arr) ? arr.slice() : [];
+      const json = JSON.stringify(clean);
+      localStorage.setItem(LOCK_KEY, json);
+      lastSavedJson = json;
+    } catch (_) {}
+  }
+
+  function applyLockedToState() {
+    if (typeof state === "undefined") return;
+    const saved = loadLocked();
+    if (saved !== null) {
+      state.watchlist = saved.slice();
+    }
+  }
+
+  document.addEventListener("click", function(ev) {
+    const t = ev.target;
+    if (!t) return;
+    const hit = t.closest ? t.closest("button, [data-act], .rm-watch, #addWatchBtn") : t;
+    if (!hit) return;
+    setTimeout(function() {
+      if (typeof state !== "undefined" && Array.isArray(state.watchlist)) {
+        saveLocked(state.watchlist);
+      }
+    }, 30);
+  }, true);
+
+  applyLockedToState();
+  setTimeout(function() {
+    applyLockedToState();
+    if (typeof renderAll === "function") renderAll();
+  }, 200);
+  setTimeout(function() {
+    applyLockedToState();
+    if (typeof renderAll === "function") renderAll();
+  }, 1000);
+})();
+</script>
+
+
+<script>
+(function(){
+  const KEY = "tw_radar_wl_v6";
+  let userWl = null;
+
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw !== null) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) userWl = parsed.slice();
+    }
+  } catch (_) {}
+
+  function persist(arr) {
+    userWl = Array.isArray(arr) ? arr.slice() : [];
+    try { localStorage.setItem(KEY, JSON.stringify(userWl)); } catch (_) {}
+  }
+
+  function installWatchTrap() {
+    if (typeof state === "undefined" || !state || state.__wlTrapped) return;
+    let currentVal = Array.isArray(userWl) ? userWl.slice() : (Array.isArray(state.watchlist) ? state.watchlist.slice() : []);
+    state.__wlTrapped = true;
+
+    try {
+      Object.defineProperty(state, "watchlist", {
+        configurable: true,
+        enumerable: true,
+        get: function() {
+          return currentVal;
+        },
+        set: function(v) {
+          if (!Array.isArray(v)) return;
+          if (userWl !== null) {
+            const isDefaultSix = v.length === 6 && v.join(",") === "2330,2317,2454,2382,0050,0056";
+            if (isDefaultSix && userWl.length !== 6) {
+              currentVal = userWl.slice();
+              return;
+            }
+          }
+          currentVal = v.slice();
+          persist(currentVal);
+        }
+      });
+      state.watchlist = currentVal.slice();
+    } catch (_) {}
+  }
+
+  document.addEventListener("click", function() {
+    setTimeout(function() {
+      installWatchTrap();
+      if (typeof state !== "undefined" && state && Array.isArray(state.watchlist)) {
+        persist(state.watchlist);
+      }
+    }, 50);
+  }, true);
+
+  installWatchTrap();
+  setInterval(function() {
+    installWatchTrap();
+    if (typeof state !== "undefined" && state && userWl !== null && Array.isArray(state.watchlist)) {
+      if (state.watchlist.join("|") !== userWl.join("|")) {
+        state.watchlist = userWl.slice();
+        if (typeof renderAll === "function") renderAll();
+      }
+    }
+  }, 500);
+})();
+</script>
+
+<script>
+(function(){
+  function enforceV7() {
+    if (typeof state === "undefined" || !state) return;
+    const saved = window.__loadUserWatchlist ? window.__loadUserWatchlist() : null;
+    if (saved !== null && Array.isArray(state.watchlist)) {
+      if (state.watchlist.join(",") !== saved.join(",")) {
+        state.watchlist = saved.slice();
+        if (typeof renderAll === "function") renderAll();
+      }
+    }
+  }
+  document.addEventListener("click", function() {
+    setTimeout(function() {
+      if (typeof state !== "undefined" && state && Array.isArray(state.watchlist) && window.__saveUserWatchlist) {
+        window.__saveUserWatchlist(state.watchlist);
+      }
+    }, 20);
+  }, true);
+  enforceV7();
+  setInterval(enforceV7, 300);
+})();
+</script>
+
+<script id="singleSourceWatchlistFix">
+(function(){
+  const WL_KEY = "tw_radar_wl_clean";
+  let lastKnown = null;
+
+  function loadClean() {
+    try {
+      const raw = localStorage.getItem(WL_KEY);
+      if (raw === null) return null;
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.map(String) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveClean(arr) {
+    try {
+      const clean = Array.isArray(arr) ? arr.map(String) : [];
+      localStorage.setItem(WL_KEY, JSON.stringify(clean));
+      lastKnown = clean.slice();
+    } catch (_) {}
+  }
+
+  function syncStateAndDom() {
+    if (typeof state === "undefined" || !state || !Array.isArray(state.watchlist)) return;
+    const saved = loadClean();
+    if (saved !== null) {
+      if (state.watchlist.join("|") !== saved.join("|")) {
+        state.watchlist = saved.slice();
+        if (typeof renderAll === "function") renderAll();
+      }
+      lastKnown = saved.slice();
+    } else if (lastKnown === null) {
+      saveClean(state.watchlist);
+    }
+  }
+
+  // 每次點擊（含點 × 移除、點 + 加入自選）後延遲寫入最新 state.watchlist
+  document.addEventListener("click", function() {
+    setTimeout(function() {
+      if (typeof state !== "undefined" && state && Array.isArray(state.watchlist)) {
+        saveClean(state.watchlist);
+      }
+    }, 30);
+  }, true);
+
+  window.addEventListener("DOMContentLoaded", function() {
+    syncStateAndDom();
+  });
+
+  setTimeout(syncStateAndDom, 150);
+  setTimeout(syncStateAndDom, 600);
+  setInterval(syncStateAndDom, 500);
+})();
+</script>
+
+
+<script id="noFlickerWatchlistFix">
+(function(){
+  const WL_KEY = "tw_radar_wl_clean";
+
+  function readWl() {
+    try {
+      const raw = localStorage.getItem(WL_KEY);
+      if (raw === null) return null;
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.map(String) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeWl(arr) {
+    try {
+      const clean = Array.isArray(arr) ? arr.map(String) : [];
+      localStorage.setItem(WL_KEY, JSON.stringify(clean));
+    } catch (_) {}
+  }
+
+  function applyAndRender() {
+    if (typeof state === "undefined" || !state || !Array.isArray(state.watchlist)) return;
+    const saved = readWl();
+    if (saved !== null) {
+      if (state.watchlist.join("|") !== saved.join("|")) {
+        state.watchlist = saved.slice();
+        if (typeof renderAll === "function") renderAll();
+      }
+    }
+  }
+
+  document.addEventListener("click", function() {
+    setTimeout(function() {
+      if (typeof state !== "undefined" && state && Array.isArray(state.watchlist)) {
+        writeWl(state.watchlist);
+        if (typeof renderAll === "function") renderAll();
+      }
+    }, 30);
+  }, true);
+
+  window.addEventListener("DOMContentLoaded", function() {
+    applyAndRender();
+    setTimeout(applyAndRender, 80);
+    setTimeout(applyAndRender, 300);
+  });
+
+  window.addEventListener("load", function() {
+    applyAndRender();
+    setTimeout(applyAndRender, 100);
+  });
+
+  setInterval(applyAndRender, 250);
+})();
+</script>
+
+
+<script id="watchlistTagCardScript">
+(function(){
+  function wrapWatchPairs() {
+    const picks = document.querySelectorAll(".watch-pick");
+    picks.forEach((pick) => {
+      if (pick.closest(".tw-wl-pair-card")) return;
+      const next = pick.nextElementSibling;
+      const hasDel = next && next.classList && next.classList.contains("watch-del");
+      const parent = pick.parentElement;
+      if (!parent) return;
+
+      const card = document.createElement("span");
+      card.className = "tw-wl-pair-card";
+      parent.insertBefore(card, pick);
+      card.appendChild(pick);
+      if (hasDel) {
+        card.appendChild(next);
+      }
+    });
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    wrapWatchPairs();
+    setTimeout(wrapWatchPairs, 100);
+    setTimeout(wrapWatchPairs, 400);
+  });
+  setInterval(wrapWatchPairs, 250);
+})();
+</script>
+
 </body>
 </html>

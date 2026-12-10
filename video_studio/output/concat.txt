@@ -1,0 +1,5 @@
+file 'D:/Users/0000/Desktop/tw-stock-ai-radar/video_studio/output/seg_01.mp4'
+file 'D:/Users/0000/Desktop/tw-stock-ai-radar/video_studio/output/seg_02.mp4'
+file 'D:/Users/0000/Desktop/tw-stock-ai-radar/video_studio/output/seg_03.mp4'
+file 'D:/Users/0000/Desktop/tw-stock-ai-radar/video_studio/output/seg_04.mp4'
+file 'D:/Users/0000/Desktop/tw-stock-ai-radar/video_studio/output/seg_05.mp4'
