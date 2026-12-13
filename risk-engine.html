@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>大數據整合風險評估引擎主頁｜玩樂生活台股智研</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+      background: #0b1220;
+      color: #e2e8f0;
+    }
+    .wrap { max-width: 1280px; margin: 0 auto; }
+    .topbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding: 16px 20px; border-radius: 12px;
+      background: #111c33; border: 1px solid rgba(148,163,184,0.25); margin-bottom: 18px;
+    }
+    .title { font-size: 20px; font-weight: 700; color: #f8fafc; }
+    .sub { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, select {
+      padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(148,163,184,0.35);
+      background: #0f172a; color: #f8fafc; font-size: 13px;
+    }
+    button, a.btn {
+      padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(96,165,250,0.45);
+      background: rgba(30,58,138,0.65); color: #e0f2fe; font-size: 13px;
+      text-decoration: none; cursor: pointer; white-space: nowrap;
+    }
+    button:hover, button.active, a.btn:hover { background: rgba(37,99,235,0.9); border-color: #93c5fd; }
+    .panel {
+      padding: 20px; border-radius: 12px; background: #111c33;
+      border: 1px solid rgba(148,163,184,0.25); margin-bottom: 16px;
+    }
+    .alert {
+      padding: 12px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 13px;
+      border-left: 4px solid #f59e0b; background: rgba(245,158,11,0.14); color: #fde68a;
+    }
+    .alert.danger { border-left-color: #ef4444; background: rgba(239,68,68,0.18); color: #fecaca; }
+    .alert.ok { border-left-color: #10b981; background: rgba(16,185,129,0.14); color: #a7f3d0; }
+    .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    @media (max-width: 1000px) { .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .grid4 { grid-template-columns: minmax(0, 1fr); } }
+    .card {
+      padding: 14px; border-radius: 10px; background: #172542;
+      border: 1px solid rgba(148,163,184,0.22);
+    }
+    .card-label { font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
+    .card-val { font-size: 22px; font-weight: 700; color: #f8fafc; margin-bottom: 4px; }
+    .timeline { display: flex; flex-direction: column; gap: 10px; }
+    .ev-item {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+      padding: 12px 14px; border-radius: 8px; background: #0f172a;
+      border: 1px solid rgba(148,163,184,0.18); font-size: 13px; line-height: 1.55;
+    }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px;
+      margin-right: 6px; background: rgba(59,130,246,0.25); color: #bfdbfe;
+    }
+    .reason { font-size: 12px; color: #cbd5e1; margin-top: 4px; }
+    .src { font-size: 11px; color: #93c5fd; margin-top: 5px; }
+    .src a { color: #60a5fa; text-decoration: underline; word-break: break-all; }
+    .del {
+      padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(248,113,113,0.4);
+      background: rgba(127,29,29,0.35); color: #fecaca; font-size: 11px; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <div class="title">大數據整合風險評估引擎主頁（四大管道 × 加權評分 × 紅燈硬規則）</div>
+        <div class="sub" id="basisLine">資料基準時間：2026-12-12 盤後基準</div>
+      </div>
+      <div class="row">
+        <input id="symInput" type="text" value="8033" placeholder="輸入代號如 8033、0050、2454" style="width:180px;" />
+        <input id="nameInput" type="text" value="雷虎" placeholder="標的名稱" style="width:130px;" />
+        <button type="button" id="btnLoadSym">切換標的</button>
+        <a class="btn" href="./index.html">返回儀表板主頁</a>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
+        <div style="font-size:16px;font-weight:700;" id="activeTitle">標的：8033 雷虎</div>
+        <div style="font-size:14px;" id="scoreSummary">總分：-- / 100</div>
+      </div>
+
+      <div class="row" style="margin-bottom:14px;">
+        <button type="button" id="btnFetchChips">同步真實籌碼（TWSE T86）</button>
+        <button type="button" id="btnHighRisk">模擬紅燈硬規則（處置/利空）</button>
+        <button type="button" id="btnNormal">恢復常態訊號評估</button>
+        <button type="button" id="btnReset">重設預設基準</button>
+      </div>
+
+      <div id="alertBox" class="alert">載入中...</div>
+      <div id="grid4" class="grid4"></div>
+
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;">
+        <div style="font-size:13px;font-weight:700;color:#cbd5e1;" id="timelineTitle">事件時間軸與風險雷達</div>
+        <div class="row">
+          <button type="button" id="btnAddEv">+ 新增目前來源事件</button>
+          <button type="button" id="btnPopEv">- 移除目前來源最新一筆</button>
+        </div>
+      </div>
+
+      <div class="row" id="filterRow" style="margin-top:8px;margin-bottom:10px;"></div>
+      <div id="timelineBox" class="timeline"></div>
+    </div>
+  </div>
+
+  <script>
+  (function(){
+    const STORAGE_KEY = "tw_radar_standalone_engine_v1";
+    const WEIGHTS = { official: 0.30, chips: 0.25, macro: 0.25, sentiment: 0.20 };
+    const CHANNELS = [
+      { key: "official", label: "官方公告與制度", weightText: "權重 30%", timing: "盤中即時公告／盤後彙整（當日突發或次一交易日）" },
+      { key: "chips", label: "籌碼與資金流向", weightText: "權重 25%", timing: "每日盤後／每週更新（隔一交易日開盤與波段籌碼）" },
+      { key: "macro", label: "國際與供應鏈連動", weightText: "權重 25%", timing: "每日美股收盤／事件驅動（隔一交易日開盤與中長線）" },
+      { key: "sentiment", label: "產業展望與市場情緒", weightText: "權重 20%", timing: "盤中即時／每季法說（當日短線波動與情緒反轉）" }
+    ];
+    const URLS = {
+      mops: "https://mops.twse.com.tw/",
+      t86: "https://www.twse.com.tw/zh/fund/t86.html",
+      etf: "https://www.twse.com.tw/zh/ETF/etf.html",
+      rule: "https://www.twse.com.tw/zh/page/products/stock/measure.html",
+      nasdaq: "https://www.nasdaq.com/market-activity/index/ndx",
+      yahoo: "https://tw.stock.yahoo.com/"
+    };
+    const PRESET = {
+      "0050": {
+        name: "元大台灣50",
+        basisTime: "2026-12-12 盤後基準（含官方公告、TWSE 籌碼與國際盤快照）",
+        factors: { officialScore: 25, chipsScore: 42, macroScore: 52, sentimentScore: 36 },
+        eventsByChannel: {
+          official: [{ id: "off-0050-1", time: "2026-12-12 制度檢核", impact: "次一交易日", sourceLabel: "證交所 ETF 市場資訊／公開資訊觀測站（MOPS）", sourceUrl: URLS.etf, reason: "因為 0050 為大型市值型 ETF，無單一公司停牌處置異常", effect: "影響：次一交易日開盤與流動性維持常態。" }],
+          chips: [{ id: "chp-0050-1", time: "2026-12-11 盤後（TWSE T86 基準）", impact: "隔日開盤與波段", sourceLabel: "臺灣證券交易所 TWSE T86 三大法人買賣超日報（0050）", sourceUrl: URLS.t86, reason: "因為法人對 0050 的買賣超反映國際資金對台股大盤偏好", effect: "影響：法人偏空時隔日開盤承壓，轉買則有利大盤止穩。" }],
+          macro: [{ id: "mac-0050-1", time: "2026-12-12 美股/費半收盤", impact: "隔日開盤", sourceLabel: "Nasdaq 指數與美股科技／半導體連動基準", sourceUrl: URLS.nasdaq, reason: "因為權值股與美股科技、半導體供應鏈高度連動", effect: "影響：美股科技股震盪時，隔日開盤跳空幅度將放大。" }],
+          sentiment: [{ id: "sen-0050-1", time: "2026-12-12 盤面情緒", impact: "當日短線", sourceLabel: "Yahoo 奇摩股市／台股大盤量能與資金流向", sourceUrl: URLS.yahoo, reason: "因為權值與題材輪動時量能變化會影響推升力道", effect: "影響：量縮偏區間整理，急拉需留意短線追高風險。" }]
+        }
+      },
+      "8033": {
+        name: "雷虎",
+        basisTime: "2026-12-12 盤後基準（含官方公告、TWSE 籌碼與國際盤快照）",
+        factors: { officialScore: 54, chipsScore: 62, macroScore: 58, sentimentScore: 66 },
+        eventsByChannel: {
+          official: [{ id: "off-8033-1", time: "2026-12-12 制度檢核", impact: "次一交易日", sourceLabel: "證交所處置作業要點／公開資訊觀測站（MOPS，8033）", sourceUrl: URLS.mops, reason: "因為短線波動較大時易觸及注意或處置監控門檻", effect: "影響：若進入處置或分盤撮合，流動性受限且波動加劇。" }],
+          chips: [{ id: "chp-8033-1", time: "2026-12-11 盤後（TWSE T86 基準）", impact: "隔日開盤", sourceLabel: "TWSE T86 三大法人買賣超日報（8033，三大法人 -161.1 張：外資 -158.1、投信 +0.0、自營 -3.0）", sourceUrl: URLS.t86, reason: "因為 2026-12-11 盤後三大法人合計賣超 161.1 張（外資賣超 158.1 張為主）", effect: "影響：隔日開盤若缺乏承接買盤，上檔易有調節賣壓。" }],
+          macro: [{ id: "mac-8033-1", time: "2026-12-12 國際與供應鏈", impact: "隔日開盤與波段", sourceLabel: "Nasdaq 科技與全球供應鏈連動基準", sourceUrl: URLS.nasdaq, reason: "因為無人機與零組件涉及國際訂單與供應鏈成本", effect: "影響：外部政策或供應鏈消息轉強或轉弱時易引發波動。" }],
+          sentiment: [{ id: "sen-8033-1", time: "2026-12-12 市場情緒", impact: "當日短線", sourceLabel: "Yahoo 奇摩股市／台股題材熱度與量價觀察", sourceUrl: URLS.yahoo, reason: "因為高關注度題材股短線換手快，消息落差易引發獲利了結", effect: "影響：當日短線震盪風險較高，宜控管部位與停損停利。" }]
+        }
+      }
+    };
+
+    let curSym = "8033";
+
+    function loadAll() {
+      try { const r = localStorage.getItem(STORAGE_KEY); if (r) return JSON.parse(r); } catch (e) {}
+      return {};
+    }
+    function saveAll(d) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); } catch (e) {}
+    }
+    function makeDefault(sym, nameHint) {
+      const code = String(sym || "8033").trim();
+      if (PRESET[code]) {
+        const p = PRESET[code];
+        return {
+          symbol: code, name: p.name, basisTime: p.basisTime, filter: "all",
+          factors: Object.assign({}, p.factors),
+          hardRules: { tradingLimit: false, majorEvent: false, marketResonance: false },
+          eventsByChannel: JSON.parse(JSON.stringify(p.eventsByChannel))
+        };
+      }
+      const nm = nameHint || code;
+      return {
+        symbol: code, name: nm, basisTime: "2026-12-12 盤後基準", filter: "all",
+        factors: { officialScore: 45, chipsScore: 50, macroScore: 48, sentimentScore: 50 },
+        hardRules: { tradingLimit: false, majorEvent: false, marketResonance: false },
+        eventsByChannel: {
+          official: [{ id: "off-" + code + "-1", time: "2026-12-12 制度檢核", impact: "次一交易日", sourceLabel: "公開資訊觀測站（MOPS，標的 " + code + "）", sourceUrl: URLS.mops, reason: "因為需確認 " + code + " " + nm + " 重大訊息與交易制度狀態", effect: "影響：有處置或重大公告時將影響次一交易日撮合與風險。" }],
+          chips: [{ id: "chp-" + code + "-1", time: "2026-12-12 籌碼基準", impact: "隔日開盤", sourceLabel: "TWSE T86 三大法人買賣超日報（標的 " + code + "）", sourceUrl: URLS.t86, reason: "因為三大法人買賣超反映機構資金對 " + code + " 態度", effect: "影響：連續買超有利支撐，連續賣超增加隔日調節壓力。" }],
+          macro: [{ id: "mac-" + code + "-1", time: "2026-12-12 國際連動", impact: "隔日開盤", sourceLabel: "Nasdaq 指數與國際供應鏈連動基準", sourceUrl: URLS.nasdaq, reason: "因為國際市場與供應鏈景氣會傳導至相關族群", effect: "影響：國際盤劇烈震盪時，隔日開盤波動將放大。" }],
+          sentiment: [{ id: "sen-" + code + "-1", time: "2026-12-12 市場情緒", impact: "當日短線", sourceLabel: "Yahoo 奇摩股市／盤面量能觀察", sourceUrl: URLS.yahoo, reason: "因為短線資金熱度會放大當日盤中振幅", effect: "影響：情緒過熱時易有回檔，需留意追價風險。" }]
+        }
+      };
+    }
+    function getRec(sym, nameHint) {
+      const all = loadAll();
+      const code = String(sym || curSym || "8033").trim();
+      if (!all[code]) { all[code] = makeDefault(code, nameHint); saveAll(all); }
+      return all[code];
+    }
+    function setRec(rec) {
+      const all = loadAll();
+      all[rec.symbol] = rec;
+      saveAll(all);
+    }
+    function evalScore(rec) {
+      const f = rec.factors;
+      const weighted = Math.round(f.officialScore * WEIGHTS.official + f.chipsScore * WEIGHTS.chips + f.macroScore * WEIGHTS.macro + f.sentimentScore * WEIGHTS.sentiment);
+      const tr = [];
+      if (rec.hardRules.tradingLimit) tr.push("交易限制紅燈：列為處置股／分盤交易／強制回補或暫停交易");
+      if (rec.hardRules.majorEvent) tr.push("重大事件紅燈：MOPS 重大負面訊息或供應鏈斷鏈／大客戶砍單");
+      if (rec.hardRules.marketResonance) tr.push("盤勢共振紅燈：美股/費半重挫且外資現貨期貨偏空、高檔爆量長黑");
+      const finalScore = tr.length > 0 ? Math.max(weighted, 82) : weighted;
+      let level = "低風險", action = "趨勢與籌碼結構穩定，可依既有紀律分批追蹤。";
+      if (tr.length > 0 || finalScore >= 75) { level = "高風險（紅燈警戒）"; action = "嚴控部位與槓桿，等待訊號降溫或確認支撐再行動作。"; }
+      else if (finalScore >= 55) { level = "警戒觀察"; action = "縮減追價節奏，留意隔日開盤量價與法人動向是否轉強。"; }
+      else if (finalScore >= 35) { level = "中性觀察"; action = "維持常規部位監控，追蹤法說、營收與國際盤連動變化。"; }
+      return { weighted, finalScore, level, action, tr };
+    }
+    function render() {
+      const rec = getRec(curSym);
+      document.getElementById("symInput").value = rec.symbol;
+      document.getElementById("nameInput").value = rec.name;
+      document.getElementById("basisLine").textContent = "資料基準時間：" + rec.basisTime;
+      document.getElementById("activeTitle").textContent = "標的：" + rec.symbol + " " + rec.name;
+      const ev = evalScore(rec);
+      document.getElementById("scoreSummary").innerHTML = "總分：<strong style='font-size:20px;color:#f8fafc;'>" + ev.finalScore + " / 100</strong>（" + ev.level + "）";
+
+      const ab = document.getElementById("alertBox");
+      ab.className = "alert " + (ev.tr.length > 0 ? "danger" : (ev.finalScore >= 55 ? "" : "ok"));
+      ab.innerHTML = "<div style='font-weight:700;margin-bottom:4px;'>行動建議：" + ev.action + "</div>" +
+        (ev.tr.length > 0 ? ev.tr.map(function(x){ return "<div>● " + x + "</div>"; }).join("") : "<div>● 目前未觸發高風險硬規則；加權總分 " + ev.weighted + " 分。</div>");
+
+      const sMap = { official: rec.factors.officialScore, chips: rec.factors.chipsScore, macro: rec.factors.macroScore, sentiment: rec.factors.sentimentScore };
+      document.getElementById("grid4").innerHTML = CHANNELS.map(function(ch, i){
+        const cnt = (rec.eventsByChannel[ch.key] || []).length;
+        return "<div class='card'><div class='card-label'>" + (i+1) + ". " + ch.label + "（" + ch.weightText + "）</div>" +
+          "<div class='card-val'>" + sMap[ch.key] + " 分 <span style='font-size:12px;color:#93c5fd;'>（" + cnt + " 筆）</span></div>" +
+          "<div class='sub'>" + ch.timing + "</div></div>";
+      }).join("");
+
+      const fRow = document.getElementById("filterRow");
+      fRow.innerHTML = "<button type='button' data-f='all' class='" + (rec.filter === "all" ? "active" : "") + "'>全部來源</button>" +
+        CHANNELS.map(function(ch){
+          const cnt = (rec.eventsByChannel[ch.key] || []).length;
+          return "<button type='button' data-f='" + ch.key + "' class='" + (rec.filter === ch.key ? "active" : "") + "'>" + ch.label + " (" + cnt + ")</button>";
+        }).join("");
+
+      const rows = [];
+      CHANNELS.forEach(function(ch){
+        if (rec.filter !== "all" && rec.filter !== ch.key) return;
+        (rec.eventsByChannel[ch.key] || []).forEach(function(it){
+          rows.push({ chKey: ch.key, chLabel: ch.label, it: it });
+        });
+      });
+      document.getElementById("timelineTitle").textContent = "事件時間軸與風險雷達（篩選：" + rec.filter + "，共 " + rows.length + " 筆）";
+      document.getElementById("timelineBox").innerHTML = rows.length > 0 ? rows.map(function(r){
+        const it = r.it;
+        return "<div class='ev-item'><div>" +
+          "<div><span class='badge'>" + r.chLabel + "</span><span class='badge'>" + it.impact + "</span><strong>" + it.time + "</strong></div>" +
+          "<div class='reason'>" + it.reason + "；" + it.effect + "</div>" +
+          "<div class='src'>來源出處：" + it.sourceLabel + " — <a href='" + it.sourceUrl + "' target='_blank' rel='noopener noreferrer'>" + it.sourceUrl + "</a></div>" +
+          "</div><button type='button' class='del' data-del-ch='" + r.chKey + "' data-del-id='" + it.id + "'>移除</button></div>";
+      }).join("") : "<div class='ev-item'>目前此來源尚無事件紀錄。</div>";
+    }
+
+    document.getElementById("btnLoadSym").onclick = function(){
+      const s = document.getElementById("symInput").value.trim();
+      const n = document.getElementById("nameInput").value.trim();
+      if (!s) return;
+      curSym = s;
+      const r = getRec(s, n);
+      if (n) { r.name = n; setRec(r); }
+      render();
+    };
+    document.getElementById("btnHighRisk").onclick = function(){
+      const r = getRec(curSym);
+      r.hardRules.tradingLimit = true; r.factors.officialScore = 85; r.factors.chipsScore = 78;
+      r.eventsByChannel.official.unshift({ id: "hr-" + Date.now(), time: "紅燈硬規則模擬", impact: "次一交易日", sourceLabel: "證交所處置作業要點模擬（標的 " + r.symbol + "）", sourceUrl: URLS.rule, reason: "因為模擬標的進入處置股或分盤交易狀態", effect: "影響：次一交易日起流動性受限，紅燈強制拉高總風險分數。" });
+      setRec(r); render();
+    };
+    document.getElementById("btnNormal").onclick = function(){
+      const r = getRec(curSym);
+      r.hardRules = { tradingLimit: false, majorEvent: false, marketResonance: false };
+      r.factors = Object.assign({}, makeDefault(r.symbol, r.name).factors);
+      setRec(r); render();
+    };
+    document.getElementById("btnReset").onclick = function(){
+      const all = loadAll();
+      all[curSym] = makeDefault(curSym);
+      saveAll(all); render();
+    };
+    document.getElementById("btnAddEv").onclick = function(){
+      const r = getRec(curSym);
+      const ch = (r.filter && r.filter !== "all") ? r.filter : "chips";
+      const seq = (r.eventsByChannel[ch] || []).length + 1;
+      r.eventsByChannel[ch].unshift({ id: "add-" + Date.now(), time: "2026-12-13 追蹤 #" + seq, impact: "當日/隔日", sourceLabel: "顧問手動新增監控紀錄（" + r.symbol + "）", sourceUrl: URLS.mops, reason: "因為針對 " + r.symbol + " 補充第 #" + seq + " 筆觀察重點", effect: "影響：納入時間軸追蹤，供後續決策核對。" });
+      setRec(r); render();
+    };
+    document.getElementById("btnPopEv").onclick = function(){
+      const r = getRec(curSym);
+      const ch = (r.filter && r.filter !== "all") ? r.filter : "chips";
+      if ((r.eventsByChannel[ch] || []).length > 0) r.eventsByChannel[ch].shift();
+      setRec(r); render();
+    };
+    document.getElementById("btnFetchChips").onclick = function(){
+      fetch("/api/bigdata/chips?symbol=" + encodeURIComponent(curSym))
+        .then(function(res){ return res.json(); })
+        .then(function(data){
+          const r = getRec(curSym);
+          if (data && data.ok && data.raw) {
+            const raw = data.raw, tot = Number(raw.totalLots || 0);
+            r.basisTime = data.basisTime || r.basisTime;
+            r.factors.chipsScore = Math.max(0, Math.min(100, Math.round(Number(data.chipsScore) || 50)));
+            r.eventsByChannel.chips.unshift({ id: "t86-" + Date.now(), time: (raw.date || "") + " 盤後籌碼", impact: "隔日開盤", sourceLabel: "TWSE T86 三大法人買賣超日報（" + r.symbol + "）", sourceUrl: URLS.t86, reason: "因為當日三大法人合計" + (tot >= 0 ? "買超 " : "賣超 ") + Math.abs(tot).toFixed(1) + " 張", effect: "影響：" + (tot < 0 ? "法人偏空調節，隔日開盤需留意承接力道。" : "法人偏多買超，有利隔日開盤支撐。") });
+          } else {
+            r.eventsByChannel.chips.unshift({ id: "t86-info-" + Date.now(), time: "TWSE T86 查詢說明", impact: "資料說明", sourceLabel: "TWSE T86 三大法人買賣超公開資料（" + r.symbol + "）", sourceUrl: URLS.t86, reason: "因為近期無上市 T86 法人買賣超紀錄（可能為 ETF／上櫃或休市日）", effect: "影響：籌碼維度暫維持既有基準分數。" });
+          }
+          setRec(r); render();
+        }).catch(function(){});
+    };
+    document.addEventListener("click", function(e){
+      const fb = e.target.closest ? e.target.closest("[data-f]") : null;
+      if (fb) { const r = getRec(curSym); r.filter = fb.getAttribute("data-f"); setRec(r); render(); return; }
+      const db = e.target.closest ? e.target.closest("[data-del-id]") : null;
+      if (db) {
+        const ch = db.getAttribute("data-del-ch"), id = db.getAttribute("data-del-id");
+        const r = getRec(curSym);
+        r.eventsByChannel[ch] = (r.eventsByChannel[ch] || []).filter(function(x){ return String(x.id) !== String(id); });
+        setRec(r); render();
+      }
+    });
+    render();
+  })();
+  </script>
+</body>
+</html>

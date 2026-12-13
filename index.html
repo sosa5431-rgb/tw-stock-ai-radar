@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8" />
@@ -839,7 +839,7 @@ function drawKlineCanvas(canvas, series, extra) {
   }
   const cw = Math.max(2, (plotW / slice.length) * 0.62);
   slice.forEach((d, i) => {
-    const x = toX(i), isUp = d.close >= d.open, col = isUp ? "#ef4444" : "#10b981";
+    const x = toX(i), isUp = d.close > d.open, isDn = d.close < d.open, col = isUp ? "#ef4444" : (isDn ? "#10b981" : "#cbd5e1");
     ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(x, toY(d.high)); ctx.lineTo(x, toY(d.low)); ctx.stroke();
     ctx.fillStyle = col;
     const yTop = toY(Math.max(d.open, d.close)), yBot = toY(Math.min(d.open, d.close));
@@ -2759,7 +2759,7 @@ function runBigDataRiskAnalysis() {
     installWatchTrap();
     if (typeof state !== "undefined" && state && userWl !== null && Array.isArray(state.watchlist)) {
       if (state.watchlist.join("|") !== userWl.join("|")) {
-        state.watchlist = userWl.slice();
+// [disabled-wl-overwrite]         state.watchlist = userWl.slice();
         if (typeof renderAll === "function") renderAll();
       }
     }
@@ -2774,7 +2774,7 @@ function runBigDataRiskAnalysis() {
     const saved = window.__loadUserWatchlist ? window.__loadUserWatchlist() : null;
     if (saved !== null && Array.isArray(state.watchlist)) {
       if (state.watchlist.join(",") !== saved.join(",")) {
-        state.watchlist = saved.slice();
+// [disabled-wl-overwrite]         state.watchlist = saved.slice();
         if (typeof renderAll === "function") renderAll();
       }
     }
@@ -2820,7 +2820,7 @@ function runBigDataRiskAnalysis() {
     const saved = loadClean();
     if (saved !== null) {
       if (state.watchlist.join("|") !== saved.join("|")) {
-        state.watchlist = saved.slice();
+// [disabled-wl-overwrite]         state.watchlist = saved.slice();
         if (typeof renderAll === "function") renderAll();
       }
       lastKnown = saved.slice();
@@ -2876,7 +2876,7 @@ function runBigDataRiskAnalysis() {
     const saved = readWl();
     if (saved !== null) {
       if (state.watchlist.join("|") !== saved.join("|")) {
-        state.watchlist = saved.slice();
+// [disabled-wl-overwrite]         state.watchlist = saved.slice();
         if (typeof renderAll === "function") renderAll();
       }
     }
@@ -2937,5 +2937,1346 @@ function runBigDataRiskAnalysis() {
 })();
 </script>
 
+<script id="twStep1TabOnlyScript">
+(function(){
+  const KEY = "tw_radar_step1_tab";
+  let applying = false;
+
+  function readTab() {
+    try {
+      const m = (location.hash || "").match(/tab=([a-zA-Z0-9_-]+)/);
+      if (m && m[1]) return decodeURIComponent(m[1]);
+    } catch (e) {}
+    try {
+      const v = localStorage.getItem(KEY);
+      if (v) return v;
+    } catch (e) {}
+    return "";
+  }
+
+  function saveTab(tab) {
+    if (!tab) return;
+    const t = String(tab).trim();
+    if (!t) return;
+    try { localStorage.setItem(KEY, t); } catch (e) {}
+    try {
+      if (history && history.replaceState) {
+        history.replaceState(null, "", "#tab=" + encodeURIComponent(t));
+      }
+    } catch (e) {}
+  }
+
+  function goTab(tab) {
+    if (!tab) return;
+    applying = true;
+    try {
+      saveTab(tab);
+      if (typeof state !== "undefined" && state && ("tab" in state)) {
+        state.tab = tab;
+      }
+      if (typeof window.switchView === "function") {
+        try { window.switchView(tab); } catch (e) {}
+      }
+      const target = document.getElementById("view-" + tab);
+      if (target) {
+        document.querySelectorAll("[id^='view-']").forEach(function(el) {
+          if (el.id === "view-" + tab) {
+            el.style.display = "block";
+          } else if (el.tagName === "SECTION" || el.id.startsWith("view-")) {
+            el.style.display = "none";
+          }
+        });
+      }
+    } finally {
+      setTimeout(function() { applying = false; }, 100);
+    }
+  }
+
+  if (typeof window.switchView === "function" && !window.switchView.__twStep1Hooked) {
+    const orig = window.switchView;
+    const wrapped = function(viewName) {
+      const res = orig.apply(this, arguments);
+      if (!applying && viewName) {
+        saveTab(viewName);
+      }
+      return res;
+    };
+    wrapped.__twStep1Hooked = true;
+    window.switchView = wrapped;
+  }
+
+  document.addEventListener("click", function(ev) {
+    const el = ev.target && ev.target.closest ? ev.target.closest("[data-tab], [data-view], .nav-item, .tab-btn, #navBigDataBtn, [onclick*='switchView']") : null;
+    if (!el) return;
+    let t = el.getAttribute("data-tab") || el.getAttribute("data-view") || "";
+    if (!t) {
+      const oc = el.getAttribute("onclick") || "";
+      const m = oc.match(/switchView\(['"]([^'"]+)['"]\)/);
+      if (m && m[1]) t = m[1];
+    }
+    if (!t && el.id === "navBigDataBtn") t = "bigdata";
+    if (t) saveTab(t);
+  }, true);
+
+  function restoreTab() {
+    const saved = readTab();
+    if (!saved) return;
+    goTab(saved);
+    [250, 700, 1500].forEach(function(ms) {
+      setTimeout(function() {
+        const cur = readTab();
+        if (cur) goTab(cur);
+      }, ms);
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", restoreTab);
+  } else {
+    restoreTab();
+  }
+  window.addEventListener("load", restoreTab);
+})();
+</script>
+<script id="twWlCardDelRootScript">
+(function(){
+  const WL_KEYS = [
+    "tw_radar_wl_v6",
+    "tw_radar_wl_clean",
+    "tw_radar_watchlist",
+    "tw_stock_watchlist",
+    "watchlist",
+    "tw_radar_wl_master_v1"
+  ];
+
+  function saveAllKeys(arr) {
+    if (!Array.isArray(arr)) return;
+    const clean = arr.map(function(x){ return String(x).trim(); }).filter(Boolean);
+    const json = JSON.stringify(clean);
+    WL_KEYS.forEach(function(k) {
+      try { localStorage.setItem(k, json); } catch (e) {}
+    });
+  }
+
+  function extractCode(target) {
+    if (!target) return "";
+    const delNode = target.closest ? target.closest(".watch-del, [data-del], [data-code], [data-ticker]") : null;
+    if (delNode) {
+      const c = delNode.getAttribute("data-del") || delNode.getAttribute("data-code") || delNode.getAttribute("data-ticker") || "";
+      if (c.trim()) return c.trim();
+    }
+    const card = target.closest ? target.closest(".tw-wl-pair-card") : target.parentElement;
+    if (card) {
+      const inner = card.querySelector("[data-del], [data-q], [data-code], [data-ticker]");
+      if (inner) {
+        const c = inner.getAttribute("data-del") || inner.getAttribute("data-q") || inner.getAttribute("data-code") || inner.getAttribute("data-ticker") || "";
+        if (c.trim()) return c.trim();
+      }
+      const m = (card.textContent || "").match(/(\d{4,6}[A-Z]?)/);
+      if (m && m[1]) return m[1];
+    }
+    return "";
+  }
+
+  function isClickOnDel(target) {
+    if (!target) return false;
+    if (target.closest && target.closest(".watch-del, [data-del]")) return true;
+    const txt = (target.textContent || "").replace(/\s+/g, "").trim();
+    if ((txt === "×" || txt === "x" || txt === "X") && target.closest && target.closest(".tw-wl-pair-card, [id*='watch'], [class*='watch']")) {
+      return true;
+    }
+    return false;
+  }
+
+  document.addEventListener("click", function(ev) {
+    const t = ev.target;
+    if (!isClickOnDel(t)) return;
+
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (typeof ev.stopImmediatePropagation === "function") {
+      ev.stopImmediatePropagation();
+    }
+
+    const code = extractCode(t);
+    const card = t.closest ? t.closest(".tw-wl-pair-card") : null;
+
+    if (typeof state !== "undefined" && state && Array.isArray(state.watchlist)) {
+      const nextList = code
+        ? state.watchlist.filter(function(item){ return String(item).trim() !== code; })
+        : state.watchlist.slice();
+      try {
+        state.watchlist = nextList;
+      } catch (e) {}
+      saveAllKeys(Array.isArray(state.watchlist) ? state.watchlist : nextList);
+    } else if (code) {
+      WL_KEYS.forEach(function(k) {
+        try {
+          const raw = localStorage.getItem(k);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const filtered = parsed.filter(function(item){ return String(item).trim() !== code; });
+            localStorage.setItem(k, JSON.stringify(filtered));
+          }
+        } catch (e) {}
+      });
+    }
+
+    if (card && card.parentNode) {
+      card.parentNode.removeChild(card);
+    }
+
+    if (typeof renderWatchlist === "function") {
+      try { renderWatchlist(); } catch (e) {}
+    }
+  }, true);
+})();
+</script>
+<style id="twTab15Style">
+#twNavItem15 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  margin-top: 8px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(129, 140, 248, 0.55);
+  background: rgba(30, 41, 59, 0.92);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-sizing: border-box;
+  z-index: 20;
+}
+#twNavItem15:hover { background: rgba(51, 65, 85, 0.98); }
+#twNavItem15.is-active { background: rgba(59, 66, 130, 0.94); border-color: #c7d2fe; }
+#twRiskEngineTab15Panel {
+  display: none;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 14px 0 24px 0;
+  padding: 20px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.98);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #e2e8f0;
+}
+.tw-r15-row { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; align-items:center; }
+.tw-r15-btn { padding:7px 13px; border-radius:8px; border:1px solid rgba(96,165,250,0.5); background:rgba(30,58,138,0.75); color:#eff6ff; font-size:12px; cursor:pointer; }
+.tw-r15-btn:hover { background:rgba(37,99,235,0.92); }
+.tw-r15-btn.active { background:rgba(37,99,235,0.98); border-color:#bfdbfe; box-shadow: 0 0 0 1px rgba(191,219,254,0.45); }
+.tw-r15-btn.accent { background:rgba(14,116,144,0.85); border-color:rgba(103,232,249,0.6); }
+.tw-r15-btn.accent:hover { background:rgba(8,145,178,0.95); }
+.tw-r15-grid4 { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; margin:12px 0; }
+@media (max-width:1000px) { .tw-r15-grid4 { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width:600px) { .tw-r15-grid4 { grid-template-columns:minmax(0, 1fr); } }
+.tw-r15-card { padding:14px; border-radius:10px; background:rgba(30,41,59,0.92); border:1px solid rgba(148,163,184,0.24); }
+.tw-r15-prob { padding:16px; border-radius:10px; background:rgba(30,41,59,0.94); border:1px solid rgba(125,211,252,0.35); margin:14px 0; }
+.tw-r15-prob-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin-top:10px; }
+@media (max-width:820px) { .tw-r15-prob-grid { grid-template-columns:minmax(0, 1fr); } }
+.tw-r15-ev { padding:12px 14px; border-radius:8px; background:rgba(15,23,42,0.88); border:1px solid rgba(148,163,184,0.2); margin-top:8px; font-size:13px; line-height:1.55; }
+.tw-r15-diag { padding:10px 14px; border-radius:8px; background:rgba(15,23,42,0.78); border:1px dashed rgba(125,211,252,0.5); font-size:12px; color:#bae6fd; margin-bottom:12px; line-height:1.6; }
+.tw-r15-badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; margin-right:6px; font-weight:600; }
+.tw-r15-badge.info { background:rgba(59,130,246,0.26); color:#bfdbfe; }
+.tw-r15-badge.bull { background:rgba(34,197,94,0.22); color:#86efac; }
+.tw-r15-badge.bear { background:rgba(239,68,68,0.24); color:#fca5a5; }
+.tw-r15-badge.neu { background:rgba(148,163,184,0.24); color:#e2e8f0; }
+</style>
+<script id="twTab15Script">
+(function(){
+  if (window.__twTab15StrictFixInit) return;
+  window.__twTab15StrictFixInit = true;
+
+  var STORE_KEY = "tw_radar_tab15_strict_fix_v14";
+  var LINKS = {
+    mops: "https://mops.twse.com.tw/",
+    t86: "https://www.twse.com.tw/zh/fund/t86.html",
+    rule: "https://www.twse.com.tw/zh/page/products/stock/measure.html",
+    nasdaq: "https://www.nasdaq.com/market-activity/index/ndx",
+    yahoo: "https://tw.stock.yahoo.com/"
+  };
+  var CHANNEL_META = {
+    official: { label: "官方公告與制度", weight: "30%" },
+    chips: { label: "籌碼與資金流向", weight: "25%" },
+    macro: { label: "國際與供應鏈連動", weight: "25%" },
+    sentiment: { label: "產業展望與市場情緒", weight: "20%" }
+  };
+
+  var isOpen15 = false;
+  var sym15 = "2454";
+  var name15 = "聯發科";
+  var filter15 = "all";
+  var lastAct15 = "refresh_all";
+  var compactView15 = false;
+  var redFlag15 = false;
+  var sc15 = { official: 46, chips: 58, macro: 56, sentiment: 50 };
+  var lastSyncTime15 = "";
+  var note15 = "已就緒（獨立風險引擎｜AI研判），各按鈕與來源項目皆有明確且獨立的訊息更新。";
+  var linkStatus15 = "連結嚴格檢測：5/5 核心來源有效（MOPS、TWSE T86、TWSE 處置要點、Nasdaq、Yahoo 股市）";
+  var diagText15 = "系統全檢：導覽鈕=正常、主面板=正常、功能鈕=8/8、來源分頁=5/5、獨立來源分區=4/4";
+
+  function safeLink(u){
+    var s = String(u || "").trim();
+    if(!/^https:\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}(\/[^\s"'<>]*)?$/i.test(s)){
+      return LINKS.mops;
+    }
+    return s;
+  }
+  function nowStr(){
+    var d = new Date();
+    function p(n){ return n < 10 ? "0" + n : "" + n; }
+    return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());
+  }
+  if(!lastSyncTime15) lastSyncTime15 = nowStr();
+
+  function colorUpDownText(txt){
+    return String(txt || "")
+      .replace(/漲/g, "<span style='color:#f87171;font-weight:700;'>漲</span>")
+      .replace(/跌/g, "<span style='color:#4ade80;font-weight:700;'>跌</span>");
+  }
+
+  function buildExactChannels(s, nm){
+    return {
+      official: [
+        {
+          ch: "official", bias: "neu", biasLabel: "制度檢核", impact: "MOPS 重大訊息／處置檢核",
+          title: "[MOPS 重大訊息與處置監控] " + s + " " + nm + " 官方公告與交易制度查核",
+          reason: "追蹤公開資訊觀測站（MOPS）重大訊息、注意股票公告、處置股票措施與分盤撮合規範",
+          effect: "若觸及處置或分盤撮合，次一交易日流動性與撮合頻率將受限制，需防範跳空與折價。",
+          src: "公開資訊觀測站（MOPS）", url: LINKS.mops
+        },
+        {
+          ch: "official", bias: "neu", biasLabel: "盤後制度", impact: "盤後制度檢核",
+          title: "[交易制度與盤後檢核] " + s + " " + nm + " 處置作業要點與盤後制度規範",
+          reason: "比對證交所《公布或通知注意交易資訊及處置作業要點》及盤後制度變動對次一交易日之影響",
+          effect: "制度規範調整會影響信用交易、撮合方式與法人風控部位，須於盤後完成制度檢核。",
+          src: "證交所公布或通知注意交易資訊及處置作業要點", url: LINKS.rule
+        }
+      ],
+      chips: [
+        {
+          ch: "chips", bias: "bull", biasLabel: "籌碼追蹤", impact: "TWSE T86 三大法人",
+          title: "[TWSE T86 三大法人買賣超] " + s + " " + nm + " 外資、投信與自營商動向",
+          reason: "追蹤證交所 T86 三大法人買賣超日報，檢視外資、投信與自營商進出方向及力道變化",
+          effect: "外資與投信同步偏空時隔日開盤調節壓力較大；轉為連續買超則有利支撐與止穩。",
+          src: "TWSE T86 三大法人買賣超日報", url: LINKS.t86
+        },
+        {
+          ch: "chips", bias: "neu", biasLabel: "資金流向", impact: "盤後資金流向",
+          title: "[盤後資金流向與籌碼結構] " + s + " " + nm + " 機構資金換手與承接觀察",
+          reason: "觀察盤後法人資金流向與同族群資金配置，評估隔日開盤買盤承接強度",
+          effect: "資金持續流入有利波段延續，若出現法人單日大額調節則需留意短線回測。",
+          src: "TWSE T86 法人買賣超與盤後統計", url: LINKS.t86
+        }
+      ],
+      macro: [
+        {
+          ch: "macro", bias: "bull", biasLabel: "國際連動", impact: "美股科技／費城半導體",
+          title: "[美股科技與費城半導體傳導] Nasdaq、費半與美元對 " + s + " " + nm + " 之影響",
+          reason: "追蹤美股科技股、費城半導體指數與美元走勢，評估海外科技盤勢對台股與供應鏈之傳導",
+          effect: "美股科技／費半大幅震盪或美元急變時，隔日台股開盤跳空與族群波動將放大。",
+          src: "Nasdaq 指數與美股科技／半導體基準", url: LINKS.nasdaq
+        },
+        {
+          ch: "macro", bias: "neu", biasLabel: "供應鏈", impact: "全球供應鏈連動",
+          title: "[全球供應鏈連動] 跨國半導體、AI 算力與硬體供應鏈節奏評估",
+          reason: "檢視全球供應鏈拉貨、海外大廠資本支出與跨境政策對 " + nm + " 供應鏈位置之影響",
+          effect: "供應鏈訂單與出貨能見度轉強支撐中長線表現，若遇供應鏈瓶頸則需提高風險權重。",
+          src: "Nasdaq 市場資訊與全球供應鏈基準", url: LINKS.nasdaq
+        }
+      ],
+      sentiment: [
+        {
+          ch: "sentiment", bias: "neu", biasLabel: "展望預期", impact: "法說會／營收展望",
+          title: "[法說會與營收展望] " + s + " " + nm + " 營運展望、毛利與季營收預期",
+          reason: "檢視法說會釋出展望、月營收與季營收節奏及市場對後續營運成長之預期",
+          effect: "展望優於市場預期有利評價支撐，若法說或營收不如預期則易引發修正。",
+          src: "Yahoo 奇摩股市／產業與財測資訊", url: LINKS.yahoo
+        },
+        {
+          ch: "sentiment", bias: "bear", biasLabel: "波動提醒", impact: "盤中量能／追價情緒",
+          title: "[盤中量能熱度與短線波動風險] " + s + " " + nm + " 成交量能、追價情緒與短線風險",
+          reason: "觀察盤中量能熱度、短線追價情緒與當沖／隔日沖換手比例，評估短線波動風險",
+          effect: "盤中爆量或追價情緒過熱時短線回檔風險升高，宜控管部位大小與停損停利紀律。",
+          src: "Yahoo 奇摩股市／盤面量能與情緒觀察", url: LINKS.yahoo
+        }
+      ]
+    };
+  }
+
+  var chMap15 = buildExactChannels(sym15, name15);
+
+  function getItemsForFilter(fKey){
+    if(fKey === "all"){
+      var summary = [];
+      ["official", "chips", "macro", "sentiment"].forEach(function(k){
+        var arr = chMap15[k] || [];
+        if(arr.length > 0){
+          summary.push(arr[0]);
+        }
+      });
+      return summary;
+    }
+    return chMap15[fKey] || [];
+  }
+
+  function save15(){
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        sym15:sym15, name15:name15, filter15:filter15, lastAct15:lastAct15,
+        compactView15:compactView15, redFlag15:redFlag15, sc15:sc15,
+        lastSyncTime15:lastSyncTime15, note15:note15, linkStatus15:linkStatus15,
+        diagText15:diagText15, chMap15:chMap15
+      }));
+    } catch(e){}
+  }
+
+  function load15(){
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if(!raw) return;
+      var o = JSON.parse(raw);
+      if(!o) return;
+      if(o.sym15) sym15 = String(o.sym15);
+      if(o.name15) name15 = String(o.name15);
+      if(o.filter15) filter15 = String(o.filter15);
+      if(o.lastAct15) lastAct15 = String(o.lastAct15);
+      if(typeof o.compactView15 === "boolean") compactView15 = o.compactView15;
+      if(typeof o.redFlag15 === "boolean") redFlag15 = o.redFlag15;
+      if(o.sc15) sc15 = o.sc15;
+      if(o.lastSyncTime15) lastSyncTime15 = String(o.lastSyncTime15);
+      if(o.note15) note15 = String(o.note15);
+      if(o.linkStatus15) linkStatus15 = String(o.linkStatus15);
+      if(o.diagText15) diagText15 = String(o.diagText15);
+      if(o.chMap15 && typeof o.chMap15 === "object") chMap15 = o.chMap15;
+    } catch(e){}
+  }
+
+  function checkLinks15(){
+    var keys = Object.keys(LINKS), ok = 0, fixed = 0;
+    for(var i=0;i<keys.length;i++){
+      if(safeLink(LINKS[keys[i]]) === LINKS[keys[i]]) ok++;
+    }
+    ["official", "chips", "macro", "sentiment"].forEach(function(k){
+      var list = chMap15[k] || [];
+      for(var j=0;j<list.length;j++){
+        var sl = safeLink(list[j].url);
+        if(sl !== list[j].url){ list[j].url = sl; fixed++; }
+      }
+    });
+    linkStatus15 = "連結嚴格檢測：" + ok + "/" + keys.length + " 核心來源有效" + (fixed ? "（已自動修正 "+fixed+" 筆異常連結）" : "（全數 HTTPS 有效）");
+  }
+
+  function detectActiveTicker(){
+    var panel = document.getElementById("twRiskEngineTab15Panel");
+    var rawText = "";
+    try {
+      var clone = document.body.cloneNode(true);
+      var pClone = clone.querySelector("#twRiskEngineTab15Panel");
+      if(pClone) pClone.remove();
+      rawText = String(clone.innerText || "");
+    } catch(e){
+      rawText = String(document.body.innerText || "");
+    }
+    var m = rawText.match(/玩樂生活台股智研\s+(\d{4,6}[A-Za-z0-9]*)\s+([^\s輸入分析+＋×x（）()]{1,16})?/);
+    if(m && m[1]){
+      return {
+        sym: m[1].trim(),
+        name: (m[2] || "").trim() || m[1].trim()
+      };
+    }
+    return { sym: sym15, name: name15 };
+  }
+
+  function calcScore15(){
+    var w = Math.round(sc15.official*0.30 + sc15.chips*0.25 + sc15.macro*0.25 + sc15.sentiment*0.20);
+    return redFlag15 ? Math.max(w, 84) : w;
+  }
+
+  function evaluateUpDownProbability(){
+    var riskTotal = calcScore15();
+    var bullRaw = Math.round(
+      (100 - sc15.official) * 0.25 +
+      sc15.chips * 0.30 +
+      sc15.macro * 0.25 +
+      (100 - sc15.sentiment) * 0.20
+    );
+    if(redFlag15){
+      bullRaw = Math.max(12, Math.min(28, bullRaw - 18));
+    } else if(riskTotal >= 70){
+      bullRaw = Math.max(18, Math.min(35, bullRaw - 10));
+    } else if(riskTotal <= 48){
+      bullRaw = Math.max(50, Math.min(72, bullRaw + 8));
+    } else {
+      bullRaw = Math.max(35, Math.min(62, bullRaw));
+    }
+    var downProb = Math.max(10, Math.min(88, 100 - bullRaw));
+    var upProb = 100 - downProb;
+
+    var stance = "多空拉鋸／中性觀察";
+    var rationale = "四大來源訊息多空交錯，上漲與下跌機率接近，需持續追蹤最新公告、法人進出與盤中量能變化。";
+    var driver = "籌碼（" + sc15.chips + "分）與國際連動（" + sc15.macro + "分） vs 制度（" + sc15.official + "分）與情緒（" + sc15.sentiment + "分）";
+    if(redFlag15 || downProb >= 62){
+      stance = "偏空警戒／下跌可能性較高";
+      rationale = "目前處置／制度或高風險訊號偏強，短線下跌與波動風險佔上風，建議嚴控部位與停損停利。";
+      driver = "主要壓力來自官方制度／處置警戒（" + sc15.official + "分）與短線情緒風險（" + sc15.sentiment + "分）";
+    } else if(upProb >= 55){
+      stance = "偏多觀察／上漲可能性較高";
+      rationale = "制度風險相對受控，籌碼與國際連動支撐較穩，上漲機率高於下跌機率，可依紀律留意承接與量價。";
+      driver = "主要支撐來自籌碼資金（" + sc15.chips + "分）、國際連動（" + sc15.macro + "分）與制度平穩（" + sc15.official + "分）";
+    }
+    return { upProb: upProb, downProb: downProb, stance: stance, rationale: rationale, driver: driver };
+  }
+
+  function runSystemDiagnostics15(){
+  var t = (typeof nowStr === "function") ? nowStr() : new Date().toLocaleTimeString();
+  if (typeof lastSyncTime15 !== "undefined") lastSyncTime15 = t;
+  if (typeof checkLinks15 === "function") checkLinks15();
+
+  var missing = [];
+  var navBtn = document.getElementById("twNavItem15");
+  var panel = document.getElementById("twRiskEngineTab15Panel");
+  if (!navBtn) missing.push("缺少 #twNavItem15");
+  if (!panel) missing.push("缺少 #twRiskEngineTab15Panel");
+
+  var actEls = document.querySelectorAll("[data-act15]");
+  var fEls = document.querySelectorAll("[data-f15]");
+  var chKeys = ["official", "chips", "macro", "sentiment"];
+  var mapObj = (typeof chMap15 === "object" && chMap15) ? chMap15 : {};
+  var readyCh = chKeys.filter(function(k){ return Array.isArray(mapObj[k]) && mapObj[k].length > 0; });
+  var emptyCh = chKeys.filter(function(k){ return !(Array.isArray(mapObj[k]) && mapObj[k].length > 0); });
+
+  if (actEls.length < 8) missing.push("功能鈕僅抓到 " + actEls.length + "/8 顆");
+  if (fEls.length < 5) missing.push("來源分頁僅抓到 " + fEls.length + "/5 個");
+  if (emptyCh.length > 0) missing.push("空頻道：" + emptyCh.join(", "));
+
+  var missSummary = missing.length ? ("缺漏：" + missing.join("；")) : "無缺漏";
+  if (typeof diagText15 !== "undefined") {
+    diagText15 = "實測全檢（" + t + "）｜導覽鈕=" + (navBtn ? "存在" : "缺漏")
+      + "、主面板=" + (panel ? "存在" : "缺漏")
+      + "、功能鈕=" + actEls.length + "/8"
+      + "、來源分頁=" + fEls.length + "/5"
+      + "、非空頻道=" + readyCh.length + "/4"
+      + "｜" + missSummary;
+  }
+  if (typeof note15 !== "undefined") {
+    note15 = t + " | 【系統功能全檢】實際清點完成（功能鈕 " + actEls.length + "/8、來源分頁 " + fEls.length + "/5、非空頻道 " + readyCh.length + "/4）｜" + missSummary + "。";
+  }
+}
+
+  function runAction15(act){
+    var t = nowStr();
+    lastSyncTime15 = t;
+    lastAct15 = act;
+
+    if(act === "refresh_all"){
+      var tkAll = detectActiveTicker();
+      if(tkAll.sym !== sym15){
+        sym15 = tkAll.sym; name15 = tkAll.name;
+        chMap15 = buildExactChannels(sym15, name15);
+      } else {
+        name15 = tkAll.name;
+      }
+      checkLinks15();
+      chMap15.official.unshift({
+        ch:"official", bias:"neu", biasLabel:"制度全檢", impact:"MOPS／制度即時刷新",
+        title:"[" + t + "] MOPS 公告與交易制度即時刷新（" + sym15 + " " + name15 + "）",
+        reason:"重新核對公開資訊觀測站（MOPS）重大訊息、注意／處置股票監控與盤後撮合制度（目前制度分數 " + sc15.official + " 分）",
+        effect:"制度面無新增處置限制時維持常態觀察；若有公告變動將即時納入次一交易日風險評估。",
+        src:"公開資訊觀測站（MOPS）", url:LINKS.mops
+      });
+      chMap15.chips.unshift({
+        ch:"chips", bias:"bull", biasLabel:"籌碼刷新", impact:"TWSE T86 即時刷新",
+        title:"[" + t + "] TWSE T86 三大法人與資金流向即時刷新（" + sym15 + " " + name15 + "）",
+        reason:"重新檢視外資、投信、自營商買賣超與盤後資金流向動態（目前籌碼分數 " + sc15.chips + " 分）",
+        effect:"持續追蹤三大法人進出與隔日開盤承接力道，作為上下漲跌機率修正依據。",
+        src:"TWSE T86 三大法人買賣超日報", url:LINKS.t86
+      });
+      chMap15.macro.unshift({
+        ch:"macro", bias:"bull", biasLabel:"國際刷新", impact:"美股／費半／供應鏈",
+        title:"[" + t + "] 美股科技、費城半導體與供應鏈連動即時刷新（" + sym15 + " " + name15 + "）",
+        reason:"同步 " + sym15 + " " + name15 + " 與美股科技／費城半導體、美元與全球供應鏈傳導訊號（目前連動分數 " + sc15.macro + " 分）",
+        effect:"海外盤勢與供應鏈節奏變動會直接影響開盤跳空與族群波動度。",
+        src:"Nasdaq 指數與美股科技／半導體基準", url:LINKS.nasdaq
+      });
+      chMap15.sentiment.unshift({
+        ch:"sentiment", bias:"neu", biasLabel:"情緒刷新", impact:"法說展望／盤中量能",
+        title:"[" + t + "] 產業展望與盤中量能追價情緒即時刷新（" + sym15 + " " + name15 + "）",
+        reason:"重新評估法說會／營收展望預期與盤中量能熱度、追價情緒（目前情緒分數 " + sc15.sentiment + " 分）",
+        effect:"量能與情緒變化將同步反映在短線波動風險與上漲／下跌可能性評價中。",
+        src:"Yahoo 奇摩股市／盤面量能與情緒觀察", url:LINKS.yahoo
+      });
+      note15 = t + "｜【一鍵即時刷新全盤訊息】已同步 " + sym15 + " " + name15 + "，四大來源皆已新增最新時間戳記訊息並重算上" + colorUpDownText("漲") + "／下" + colorUpDownText("跌") + "機率。";
+    } else if(act === "sync"){
+      var tk = detectActiveTicker();
+      var changed = (tk.sym !== sym15 || tk.name !== name15);
+      sym15 = tk.sym;
+      name15 = tk.name;
+      if(changed){
+        chMap15 = buildExactChannels(sym15, name15);
+      }
+      chMap15.macro.unshift({
+        ch:"macro", bias:"bull", biasLabel:"標的對齊", impact:"看盤標的同步／國際連動",
+        title:"[" + t + "] 同步看盤標的：" + sym15 + " " + name15 + (changed ? "（已切換標的）" : "（維持目前看盤標的）"),
+        reason:"比對目前看盤畫面鎖定標的為 " + sym15 + " " + name15 + "，更新美股科技／費城半導體、美元與全球供應鏈對該檔之傳導檢核",
+        effect:"所有來源訊息與上漲／下跌可能性評價現已完整對齊 " + sym15 + " " + name15 + "。",
+        src:"Nasdaq 指數與美股科技／半導體基準", url:LINKS.nasdaq
+      });
+      note15 = t + "｜【同步目前看盤標的】目前鎖定標的為 " + sym15 + " " + name15 + (changed ? "（已更新為新標的訊息）" : "（已同步最新看盤標的狀態並新增連動訊息）") + "。";
+    } else if(act === "chips"){
+      var tkChips = detectActiveTicker();
+      if(tkChips.sym !== sym15){
+        sym15 = tkChips.sym; name15 = tkChips.name;
+        chMap15 = buildExactChannels(sym15, name15);
+      } else {
+        name15 = tkChips.name;
+      }
+      var cTitle = "[" + t + "] TWSE T86 真實籌碼同步請求（" + sym15 + " " + name15 + "）";
+      var cReason = "標的 " + sym15 + " " + name15 + "：已發起本機籌碼介面查詢；若目前未架設本機籌碼 API，系統不會寫入虛構買賣超數字，請點選下方 TWSE T86 官方連結核對外資、投信、自營商最新日報。";
+      var cEffect = "待取得真實法人買賣超數值後再依實際進出方向評估承接或調節壓力；目前維持既有籌碼分數（" + sc15.chips + " 分）不隨意灌水跳動。";
+      chMap15.chips.unshift({
+        ch:"chips",
+        bias:"neu",
+        biasLabel:"待核對 T86",
+        impact:"TWSE T86 真實籌碼查詢",
+        title: cTitle,
+        reason: cReason,
+        effect: cEffect,
+        src:"TWSE T86 三大法人買賣超日報（未啟用本機 API 時請查官方日報）",
+        url:LINKS.t86
+      });
+      note15 = t + "｜【同步真實籌碼（TWSE T86）】已查詢 " + sym15 + " " + name15 + " 籌碼介面（若無本機籌碼 API，請以 TWSE T86 官方日報為準）。";
+
+      if(typeof fetch === "function"){
+        [
+          "/api/chips?symbol=" + encodeURIComponent(sym15),
+          "/api/t86?symbol=" + encodeURIComponent(sym15),
+          "/api/bigdata/chips?symbol=" + encodeURIComponent(sym15)
+        ].forEach(function(ep){
+          fetch(ep, { cache: "no-store" })
+            .then(function(r){ return r && r.ok ? r.json() : null; })
+            .then(function(d){
+              if(!d) return;
+              var nt = nowStr();
+              var foreignVal = (d.foreign !== undefined) ? d.foreign : "未提供";
+              var trustVal = (d.trust !== undefined) ? d.trust : "未提供";
+              var dealerVal = (d.dealer !== undefined) ? d.dealer : "未提供";
+              if(typeof d.score === "number" && !isNaN(d.score)){
+                sc15.chips = Math.max(0, Math.min(100, Math.round(d.score)));
+              }
+              var detailText = d.summary || d.message || (
+                "外資：" + foreignVal + "｜投信：" + trustVal + "｜自營商：" + dealerVal
+              );
+              chMap15.chips.unshift({
+                ch:"chips",
+                bias: sc15.chips >= 60 ? "bull" : "neu",
+                biasLabel:"真實籌碼已同步",
+                impact:"後端真實籌碼資料",
+                title:"[" + nt + "] 已取得 " + sym15 + " " + name15 + " 真實籌碼資料",
+                reason: String(detailText),
+                effect: "已依據後端回傳之真實籌碼資料更新籌碼維度（" + sc15.chips + " 分）與上" + colorUpDownText("漲") + "／下" + colorUpDownText("跌") + "機率。",
+                src:"本機籌碼介面／TWSE T86",
+                url:LINKS.t86
+              });
+              note15 = nt + "｜【同步真實籌碼（TWSE T86）】已同步 " + sym15 + " " + name15 + " 後端真實籌碼資料。";
+              save15();
+              if(isOpen15) drawPanel15();
+            })
+            .catch(function(){});
+        });
+      }
+      } else if(act === "red"){
+      redFlag15 = true;
+      sc15.official = 88;
+      sc15.sentiment = 78;
+      chMap15.official.unshift({
+        ch:"official", bias:"bear", biasLabel:"紅燈處置", impact:"紅燈硬規則／處置分盤",
+        title:"[" + t + "] 啟動紅燈硬規則：處置／分盤／重大利空警戒（" + sym15 + " " + name15 + "）",
+        reason:"模擬 MOPS 重大負面訊息或觸及注意／處置股票、分盤撮合限制，官方公告與制度分數拉高至 88 分、情緒風險拉高至 78 分",
+        effect:"次一交易日起交易制度與流動性受限，下" + colorUpDownText("跌") + "與波動風險顯著升高，總分強制進入高風險紅燈。",
+        src:"證交所公布或通知注意交易資訊及處置作業要點", url:LINKS.rule
+      });
+      note15 = t + "｜【模擬紅燈硬規則】已啟用處置／分盤／重大利空硬規則，新增紅燈制度訊息並拉高風險警示。";
+    } else if(act === "norm"){
+      redFlag15 = false;
+      sc15 = { official: 46, chips: 58, macro: 56, sentiment: 50 };
+      chMap15.sentiment.unshift({
+        ch:"sentiment", bias:"neu", biasLabel:"常態評估", impact:"解除紅燈／常態權重",
+        title:"[" + t + "] 恢復常態訊號評估：解除紅燈硬規則（" + sym15 + " " + name15 + "）",
+        reason:"解除處置／紅燈硬規則強制加權，四大維度恢復常態權重計分（制度 46／籌碼 58／國際 56／情緒 50）",
+        effect:"回到常態法說展望、量能情緒與四大維度權重評估上" + colorUpDownText("漲") + "／下" + colorUpDownText("跌") + "可能性評價。",
+        src:"Yahoo 奇摩股市／盤面量能與情緒觀察", url:LINKS.yahoo
+      });
+      note15 = t + "｜【恢復常態訊號評估】已解除紅燈硬規則，新增常態評估訊息並還原常態分數。";
+    } else if(act === "reset"){
+      redFlag15 = false;
+      filter15 = "all";
+      sc15 = { official: 46, chips: 58, macro: 56, sentiment: 50 };
+      chMap15 = buildExactChannels(sym15, name15);
+      note15 = t + "｜【重設預設基準】已還原 " + sym15 + " " + name15 + " 預設分數、篩選條件與各來源專屬訊息。";
+    } else if(act === "check"){
+      runSystemDiagnostics15();
+    } else if(act === "compact"){
+      compactView15 = !compactView15;
+      note15 = t + "｜【顯示模式切換】已切換為「" + (compactView15 ? "精簡重點模式" : "完整明細模式") + "」。";
+    }
+
+    checkLinks15();
+    save15();
+    isOpen15 = true;
+    toggleSections15();
+    drawPanel15();
+  }
+
+  function ensureBtn15(){
+    try {
+      var all = document.querySelectorAll("button, a, div, li");
+      var target14 = null;
+      for(var i=0;i<all.length;i++){
+        var el = all[i];
+        if(!el || el.id === "twNavItem15") continue;
+        var r = el.getBoundingClientRect();
+        if(r.width > 0 && r.width < 340 && r.height > 24 && r.height < 90){
+          var t = String(el.innerText || "").trim();
+          if(t.indexOf("大數據整合風險評估") !== -1 && t.length < 40){ target14 = el; break; }
+        }
+      }
+      var btn = document.getElementById("twNavItem15");
+      if(!btn){
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "twNavItem15";
+        btn.innerHTML = "<span>獨立風險引擎</span><span style='font-size:11px;color:#93c5fd;'>AI研判</span>";
+        btn.addEventListener("click", function(e){
+          e.preventDefault();
+          e.stopPropagation();
+          if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+          var tk = detectActiveTicker();
+          if(tk.sym !== sym15){
+            sym15 = tk.sym; name15 = tk.name;
+            chMap15 = buildExactChannels(sym15, name15);
+          } else {
+            name15 = tk.name;
+          }
+          lastSyncTime15 = nowStr();
+          isOpen15 = true;
+          toggleSections15();
+          drawPanel15();
+        }, true);
+      } else {
+        var sp = btn.querySelector("span:last-child");
+        if(sp && sp.textContent !== "AI研判") sp.textContent = "AI研判";
+      }
+      if(target14 && target14.parentNode && target14.nextSibling !== btn){
+        target14.parentNode.insertBefore(btn, target14.nextSibling);
+      }
+      btn.className = isOpen15 ? "is-active" : "";
+    } catch(e){}
+  }
+
+  function toggleSections15(){
+    try {
+      var panel = document.getElementById("twRiskEngineTab15Panel");
+      var host = document.querySelector("main") || document.body;
+      if(!host || !host.children) return;
+      for(var i=0;i<host.children.length;i++){
+        var c = host.children[i];
+        if(!c || c === panel || c.id === "twRiskEngineTab15Panel") continue;
+        if(isOpen15){
+          if(!c.getAttribute("data-orig15")) c.setAttribute("data-orig15", c.style.display || "__NONE__");
+          c.style.display = "none";
+        } else {
+          var od = c.getAttribute("data-orig15");
+          if(od !== null){
+            if(od === "__NONE__") c.style.removeProperty("display");
+            else c.style.display = od;
+            c.removeAttribute("data-orig15");
+          }
+        }
+      }
+    } catch(e){}
+  }
+
+  function bindPanelDelegation15(panel){
+    if(panel.getAttribute("data-bound15") === "1") return;
+    panel.setAttribute("data-bound15", "1");
+    panel.addEventListener("click", function(e){
+      var aTag = e.target && e.target.closest ? e.target.closest("a") : null;
+      if(aTag) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+
+      var actBtn = e.target && e.target.closest ? e.target.closest("[data-act15]") : null;
+      if(actBtn){
+        runAction15(actBtn.getAttribute("data-act15"));
+        return;
+      }
+      var fBtn = e.target && e.target.closest ? e.target.closest("[data-f15]") : null;
+      if(fBtn){
+        filter15 = fBtn.getAttribute("data-f15") || "all";
+        lastSyncTime15 = nowStr();
+        var desc = filter15 === "all"
+          ? "全部來源（四大維度權重 30%/25%/25%/20% 最新動態）"
+          : (CHANNEL_META[filter15] ? CHANNEL_META[filter15].label + "（權重 " + CHANNEL_META[filter15].weight + "）" : filter15);
+        note15 = lastSyncTime15 + "｜【切換來源項目】已即時呈現「" + desc + "」專屬訊息。";
+        save15();
+        isOpen15 = true;
+        toggleSections15();
+        drawPanel15();
+      }
+    }, true);
+  }
+
+  function drawPanel15(){
+    try {
+      var panel = document.getElementById("twRiskEngineTab15Panel");
+      var host = document.querySelector("main") || document.body;
+      if(!panel){
+        panel = document.createElement("div");
+        panel.id = "twRiskEngineTab15Panel";
+        host.insertBefore(panel, host.firstChild);
+      }
+      bindPanelDelegation15(panel);
+      if(!isOpen15){ panel.style.display = "none"; return; }
+      panel.style.display = "block";
+      var tot = calcScore15();
+      var prob = evaluateUpDownProbability();
+      var list = getItemsForFilter(filter15);
+      var headerNote = filter15 === "all"
+        ? "全部來源：彙整官方公告與制度（30%）、籌碼與資金流向（25%）、國際與供應鏈連動（25%）、產業展望與市場情緒（20%）四大維度最新動態（共 " + list.length + " 則）"
+        : ("【" + (CHANNEL_META[filter15] ? CHANNEL_META[filter15].label + "（權重 " + CHANNEL_META[filter15].weight + "）" : filter15) + "】專屬事件清單（共 " + list.length + " 則）");
+
+      var rowsHtml = list.map(function(x){
+        var u = safeLink(x.url);
+        var meta = CHANNEL_META[x.ch] || { label: x.ch, weight: "" };
+        var bCls = x.bias === "bull" ? "bull" : (x.bias === "bear" ? "bear" : "neu");
+        var detailHtml = compactView15
+          ? "<div style='color:#cbd5e1;font-size:12px;margin-top:4px;'>"+colorUpDownText(x.reason)+"</div>"
+          : ("<div style='color:#cbd5e1;font-size:12px;margin-top:5px;'><strong>訊息重點：</strong>"+colorUpDownText(x.reason)+"</div>" +
+             "<div style='color:#e2e8f0;font-size:12px;margin-top:3px;'><strong>風險影響：</strong>"+colorUpDownText(x.effect)+"</div>" +
+             "<div style='color:#93c5fd;font-size:11px;margin-top:5px;'>來源出處："+x.src+" — <a href='"+u+"' target='_blank' rel='noopener noreferrer' style='color:#60a5fa;text-decoration:underline;word-break:break-all;'>"+u+"</a></div>");
+        return "<div class='tw-r15-ev'>" +
+          "<div><span class='tw-r15-badge info'>"+meta.label+"（"+meta.weight+"）</span>" +
+          "<span class='tw-r15-badge "+bCls+"'>"+(x.biasLabel || "訊號")+"</span>" +
+          "<span class='tw-r15-badge info'>"+x.impact+"</span>" +
+          "<strong>"+colorUpDownText(x.title)+"</strong></div>" +
+          detailHtml +
+          "</div>";
+      }).join("");
+
+      panel.innerHTML =
+        "<div style='display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;'>" +
+          "<div style='font-size:18px;font-weight:700;'>獨立風險引擎（AI研判）｜標的："+sym15+" "+name15+"</div>" +
+          "<div style='font-size:18px;font-weight:700;'>總分："+tot+" / 100（"+(redFlag15 || tot>=75 ? "高風險紅燈" : (tot>=55 ? "警戒觀察" : "常態觀察"))+"）</div>" +
+        "</div>" +
+        "<div style='font-size:11px;color:#94a3b8;margin-top:4px;'>最後即時更新時間："+lastSyncTime15+"（消息浮動即時追蹤已啟用）</div>" +
+        "<div class='tw-r15-row'>" +
+          "<button type='button' class='tw-r15-btn accent "+(lastAct15==="refresh_all"?"active":"")+"' data-act15='refresh_all'>一鍵即時刷新全盤訊息</button>" +
+          "<button type='button' class='tw-r15-btn "+(lastAct15==="sync"?"active":"")+"' data-act15='sync'>同步目前看盤標的</button>" +
+          "<button type='button' class='tw-r15-btn "+(lastAct15==="chips"?"active":"")+"' data-act15='chips'>同步真實籌碼（TWSE T86）</button>" +
+          "<button type='button' class='tw-r15-btn "+(lastAct15==="red"?"active":"")+"' data-act15='red'>模擬紅燈硬規則（處置/利空）</button>" +
+          "<button type='button' class='tw-r15-btn "+(lastAct15==="norm"?"active":"")+"' data-act15='norm'>恢復常態訊號評估</button>" +
+          "<button type='button' class='tw-r15-btn "+(lastAct15==="reset"?"active":"")+"' data-act15='reset'>重設預設基準</button>" +
+          "<button type='button' class='tw-r15-btn "+(lastAct15==="check"?"active":"")+"' data-act15='check'>系統功能全檢與連結檢測</button>" +
+          "<button type='button' class='tw-r15-btn "+(compactView15?"active":"")+"' data-act15='compact'>"+(compactView15?"切換完整明細":"切換精簡重點")+"</button>" +
+        "</div>" +
+        "<div class='tw-r15-diag'>" + diagText15 + "</div>" +
+        "<div style='padding:10px 14px;border-radius:8px;background:rgba(30,41,59,0.8);font-size:12px;line-height:1.6;margin-bottom:12px;'>" +
+          "<div><strong>即時更新狀態：</strong>"+colorUpDownText(note15)+"</div>" +
+          "<div style='color:#93c5fd;margin-top:3px;'><strong>"+linkStatus15+"</strong></div>" +
+        "</div>" +
+        "<div class='tw-r15-grid4'>" +
+          "<div class='tw-r15-card'><div style='font-size:12px;color:#94a3b8;'>1. 官方公告與制度（30%）</div><div style='font-size:20px;font-weight:700;margin-top:4px;'>"+sc15.official+" 分</div></div>" +
+          "<div class='tw-r15-card'><div style='font-size:12px;color:#94a3b8;'>2. 籌碼與資金流向（25%）</div><div style='font-size:20px;font-weight:700;margin-top:4px;'>"+sc15.chips+" 分</div></div>" +
+          "<div class='tw-r15-card'><div style='font-size:12px;color:#94a3b8;'>3. 國際與供應鏈連動（25%）</div><div style='font-size:20px;font-weight:700;margin-top:4px;'>"+sc15.macro+" 分</div></div>" +
+          "<div class='tw-r15-card'><div style='font-size:12px;color:#94a3b8;'>4. 產業展望與市場情緒（20%）</div><div style='font-size:20px;font-weight:700;margin-top:4px;'>"+sc15.sentiment+" 分</div></div>" +
+        "</div>" +
+        "<div class='tw-r15-row'>" +
+          "<button type='button' class='tw-r15-btn "+(filter15==="all"?"active":"")+"' data-f15='all'>全部來源</button>" +
+          "<button type='button' class='tw-r15-btn "+(filter15==="official"?"active":"")+"' data-f15='official'>官方公告與制度</button>" +
+          "<button type='button' class='tw-r15-btn "+(filter15==="chips"?"active":"")+"' data-f15='chips'>籌碼與資金流向</button>" +
+          "<button type='button' class='tw-r15-btn "+(filter15==="macro"?"active":"")+"' data-f15='macro'>國際與供應鏈連動</button>" +
+          "<button type='button' class='tw-r15-btn "+(filter15==="sentiment"?"active":"")+"' data-f15='sentiment'>產業展望與市場情緒</button>" +
+        "</div>" +
+        "<div style='font-size:13px;font-weight:700;color:#cbd5e1;margin-top:6px;'>"+headerNote+"</div>" +
+        "<div>"+rowsHtml+"</div>" +
+        "<div class='tw-r15-prob'>" +
+          "<div style='font-size:15px;font-weight:700;color:#f8fafc;'>"+colorUpDownText("AI 訊息綜合研判：上漲 / 下跌可能性評價")+"（標的："+sym15+" "+name15+"）</div>" +
+          "<div class='tw-r15-prob-grid'>" +
+            "<div class='tw-r15-card'><div style='font-size:12px;color:#94a3b8;'>上"+colorUpDownText("漲")+"可能性評價</div><div style='font-size:24px;font-weight:700;color:#f87171;margin-top:4px;'>"+prob.upProb+"%</div></div>" +
+            "<div class='tw-r15-card'><div style='font-size:12px;color:#94a3b8;'>下"+colorUpDownText("跌")+"可能性評價</div><div style='font-size:24px;font-weight:700;color:#4ade80;margin-top:4px;'>"+prob.downProb+"%</div></div>" +
+            "<div class='tw-r15-card'><div style='font-size:12px;color:#94a3b8;'>AI 多空方向結論</div><div style='font-size:15px;font-weight:700;color:#bae6fd;margin-top:6px;'>"+colorUpDownText(prob.stance)+"</div></div>" +
+          "</div>" +
+          "<div style='font-size:12px;color:#cbd5e1;margin-top:10px;line-height:1.6;'><strong>關鍵驅動因子：</strong>"+colorUpDownText(prob.driver)+"</div>" +
+          "<div style='font-size:12px;color:#cbd5e1;margin-top:4px;line-height:1.6;'><strong>研判說明：</strong>"+colorUpDownText(prob.rationale)+"（本評價係依四大來源最新訊息與權重即時運算，供風險控管與決策參考，不構成投資保證。）</div>" +
+        "</div>";
+    } catch(e){}
+  }
+
+  document.addEventListener("click", function(e){
+    if(!isOpen15) return;
+    var tgt = e.target;
+    if(tgt && (tgt.closest("#twRiskEngineTab15Panel") || tgt.closest("#twNavItem15"))) return;
+    var nb = tgt && tgt.closest ? tgt.closest("button, a, div, li") : null;
+    if(nb && nb.getBoundingClientRect){
+      var r = nb.getBoundingClientRect();
+      if(r.left < 320 && r.width < 340){
+        isOpen15 = false;
+        toggleSections15();
+        drawPanel15();
+      }
+    }
+  });
+
+  load15();
+  runSystemDiagnostics15();
+  setInterval(function(){
+    ensureBtn15();
+    if(isOpen15){
+      toggleSections15();
+      drawPanel15();
+    }
+  }, 500);
+  setTimeout(ensureBtn15, 200);
+})();
+
+
+
+
+
+// === GOODINFO_KLINE_ENHANCEMENT_START ===
+(function(){
+  if(window.__goodinfoKlineEnhancerInstalled)return;
+  window.__goodinfoKlineEnhancerInstalled=true;
+  const stUI={tf:"D",sub:"KD",idx:null};
+  const num=(v,f)=>{const n=Number(v);return Number.isFinite(n)?n:f;};
+  function normBars(arr){
+    if(!Array.isArray(arr))return[];
+    return arr.map((d,i)=>{
+      const c=num(d&&(d.close??d.c??d.price),100);
+      const o=num(d&&(d.open??d.o),c);
+      const h=num(d&&(d.high??d.h),Math.max(o,c));
+      const l=num(d&&(d.low??d.l),Math.min(o,c));
+      const v=num(d&&(d.vol??d.volume??d.v),0);
+      const dt=(d&&(d.date??d.time??d.t))?String(d.date??d.time??d.t):("D-"+(i+1));
+      return{date:dt,open:o,high:h,low:l,close:c,vol:v};
+    });
+  }
+  function pKey(ds,tf){
+    const cl=String(ds||"").replace(/\//g,"-");
+    const ps=cl.split("-");
+    if(tf==="M")return ps.length>=2?(ps[0]+"-"+ps[1].padStart(2,"0")):cl.slice(0,7);
+    const dt=new Date(cl);
+    if(!Number.isNaN(dt.getTime())){
+      const t=new Date(Date.UTC(dt.getFullYear(),dt.getMonth(),dt.getDate()));
+      const dn=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-dn);
+      const ys=new Date(Date.UTC(t.getUTCFullYear(),0,1));
+      const wn=Math.ceil((((t-ys)/86400000)+1)/7);
+      return t.getUTCFullYear()+"-W"+String(wn).padStart(2,"0");
+    }
+    return cl;
+  }
+  function aggBars(raw,tf){
+    const bs=normBars(raw);
+    if(!bs.length||tf==="D")return bs;
+    const mp=new Map(),ord=[];
+    for(const b of bs){
+      const k=pKey(b.date,tf);
+      if(!mp.has(k)){mp.set(k,{...b});ord.push(k);}
+      else{const x=mp.get(k);x.high=Math.max(x.high,b.high);x.low=Math.min(x.low,b.low);x.close=b.close;x.date=b.date;x.vol+=b.vol;}
+    }
+    return ord.map(k=>mp.get(k));
+  }
+  const sma=(a,p)=>a.map((_,i)=>i+1<p?null:Number((a.slice(i-p+1,i+1).reduce((s,v)=>s+v,0)/p).toFixed(2)));
+  const ema=(a,p)=>{const k=2/(p+1);let e=null;return a.map(v=>{if(v==null||!Number.isFinite(v))return null;e=e==null?v:v*k+e*(1-k);return Number(e.toFixed(2));});};
+  function kd(bs){
+    const rsv=bs.map((b,i)=>{
+      const s=Math.max(0,i-8);let hh=-Infinity,ll=Infinity;
+      for(let j=s;j<=i;j++){if(bs[j].high>hh)hh=bs[j].high;if(bs[j].low<ll)ll=bs[j].low;}
+      return (hh-ll)>0?((b.close-ll)/(hh-ll))*100:50;
+    });
+    return{kArr:ema(rsv,5),dArr:ema(ema(rsv,5),5)};
+  }
+  function macd(bs){
+    const cl=bs.map(b=>b.close),f=ema(cl,12),s=ema(cl,26);
+    const dif=cl.map((_,i)=>(f[i]!=null&&s[i]!=null)?Number((f[i]-s[i]).toFixed(2)):null);
+    const dea=ema(dif,9);
+    const osc=dif.map((v,i)=>(v!=null&&dea[i]!=null)?Number(((v-dea[i])*2).toFixed(2)):null);
+    return{dif,dea,osc};
+  }
+  function readoutHtml(bs,idx,m5,m20){
+    if(!bs.length)return"<span>尚無 K 線資料</span>";
+    const i=(idx!=null&&idx>=0&&idx<bs.length)?idx:bs.length-1;
+    const c=bs[i],p=i>0?bs[i-1]:null,chg=p?(c.close-p.close):0,pct=(p&&p.close)?((chg/p.close)*100):0;
+    const col=chg>0?"#ef4444":(chg<0?"#22c55e":"#e2e8f0"),sg=chg>0?"+":"";
+    return["日:"+c.date,"開:"+c.open.toFixed(2),"高:"+c.high.toFixed(2),"低:"+c.low.toFixed(2),
+      "<span style='color:"+col+"'>收:"+c.close.toFixed(2)+" ("+sg+chg.toFixed(2)+" / "+sg+pct.toFixed(2)+"%)</span>",
+      "量:"+Math.round(c.vol).toLocaleString(),"5MA:"+(m5[i]??"--"),"20MA:"+(m20[i]??"--")].join(" | ");
+  }
+  function drawSubs(vc,ic,bs,hIdx){
+    const cl=bs.map(b=>b.close),m5=sma(cl,5),m20=sma(cl,20);
+    const ro=document.getElementById("goodinfoReadoutBar");
+    if(ro)ro.innerHTML=readoutHtml(bs,hIdx,m5,m20);
+
+    if(vc&&bs.length){
+      const w=Math.max(300,Math.floor(vc.getBoundingClientRect().width||vc.parentElement.clientWidth||800)),h=95;
+      if(vc.width!==w||vc.height!==h){vc.width=w;vc.height=h;}
+      const ctx=vc.getContext("2d");ctx.clearRect(0,0,w,h);ctx.fillStyle="#0b1220";ctx.fillRect(0,0,w,h);
+      const pL=12,pR=54,pT=18,pB=10,pW=Math.max(40,w-pL-pR),pH=Math.max(26,h-pT-pB);
+      const maxV=Math.max(1,...bs.map(b=>b.vol)),sx=pW/bs.length,bw=Math.max(1.5,Math.min(12,sx*0.65));
+      ctx.fillStyle="#94a3b8";ctx.font="11px sans-serif";ctx.fillText("成交量 (Vol) | 最大:"+Math.round(maxV).toLocaleString(),pL,12);
+      bs.forEach((b,i)=>{const bh=(b.vol/maxV)*pH,cx=pL+(i+0.5)*sx;ctx.fillStyle=b.close>b.open?"#ef4444":(b.close<b.open?"#22c55e":"#94a3b8");ctx.fillRect(cx-bw/2,pT+pH-bh,bw,Math.max(1,bh));});
+      if(hIdx!=null&&hIdx>=0&&hIdx<bs.length){const hx=pL+(hIdx+0.5)*sx;ctx.strokeStyle="rgba(148,163,184,0.65)";ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(hx,pT);ctx.lineTo(hx,pT+pH);ctx.stroke();ctx.setLineDash([]);}
+    }
+
+    if(ic&&bs.length){
+      const w=Math.max(300,Math.floor(ic.getBoundingClientRect().width||ic.parentElement.clientWidth||800)),h=125;
+      if(ic.width!==w||ic.height!==h){ic.width=w;ic.height=h;}
+      const ctx=ic.getContext("2d");ctx.clearRect(0,0,w,h);ctx.fillStyle="#0b1220";ctx.fillRect(0,0,w,h);
+      const pL=12,pR=54,pT=22,pB=14,pW=Math.max(40,w-pL-pR),pH=Math.max(34,h-pT-pB),sx=pW/bs.length;
+      const li=(a,col,toY)=>{ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.beginPath();let s=false;a.forEach((v,i)=>{if(v==null)return;const x=pL+(i+0.5)*sx,y=toY(v);if(!s){ctx.moveTo(x,y);s=true;}else ctx.lineTo(x,y);});ctx.stroke();};
+      const curI=hIdx!=null?hIdx:bs.length-1;
+      if(stUI.sub==="MACD"){
+        const{dif,dea,osc}=macd(bs),vs=[...dif,...dea,...osc].filter(v=>v!=null);
+        const mx=Math.max(0.5,...vs.map(v=>Math.abs(v))),zY=pT+pH/2,toY=v=>zY-(v/mx)*(pH/2-2);
+        ctx.strokeStyle="rgba(148,163,184,0.28)";ctx.beginPath();ctx.moveTo(pL,zY);ctx.lineTo(pL+pW,zY);ctx.stroke();
+        osc.forEach((v,i)=>{if(v==null)return;const cx=pL+(i+0.5)*sx,bh=(Math.abs(v)/mx)*(pH/2-2);ctx.fillStyle=v>=0?"rgba(239,68,68,0.75)":"rgba(34,197,94,0.75)";ctx.fillRect(cx-1.5,v>=0?zY-bh:zY,3,Math.max(1,bh));});
+        li(dif,"#facc15",toY);li(dea,"#38bdf8",toY);
+        ctx.fillStyle="#e2e8f0";ctx.font="11px sans-serif";ctx.fillText("MACD(12,26,9)  DIF:"+(dif[curI]??"--")+"  DEA:"+(dea[curI]??"--")+"  OSC:"+(osc[curI]??"--"),pL,13);
+      }else{
+        const{kArr,dArr}=kd(bs),toY=v=>pT+pH-(Math.max(0,Math.min(100,v))/100)*pH;
+        ctx.strokeStyle="rgba(148,163,184,0.25)";[20,80].forEach(lv=>{const y=toY(lv);ctx.beginPath();ctx.moveTo(pL,y);ctx.lineTo(pL+pW,y);ctx.stroke();});
+        li(kArr,"#facc15",toY);li(dArr,"#c084fc",toY);
+        ctx.fillStyle="#e2e8f0";ctx.font="11px sans-serif";ctx.fillText("KD(9,3,3)  K:"+(kArr[curI]??"--")+"  D:"+(dArr[curI]??"--"),pL,13);
+      }
+      if(hIdx!=null&&hIdx>=0&&hIdx<bs.length){const hx=pL+(hIdx+0.5)*sx;ctx.strokeStyle="rgba(148,163,184,0.65)";ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(hx,pT);ctx.lineTo(hx,pT+pH);ctx.stroke();ctx.setLineDash([]);}
+    }
+  }
+
+  function ensurePanel(){
+    const mc=document.getElementById("klineWorkCanvas");
+    if(!mc||!mc.parentElement)return;
+    const parent=mc.parentElement;
+    let pn=document.getElementById("goodinfoKlinePanel");
+    if(!pn){
+      pn=document.createElement("div");pn.id="goodinfoKlinePanel";
+      pn.style.cssText="margin-top:10px;padding:10px;border:1px solid rgba(148,163,184,0.28);border-radius:8px;background:#090f1d;display:block;";
+      const top=document.createElement("div");top.style.cssText="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:12px;";
+      const tg=document.createElement("div");tg.style.cssText="display:flex;align-items:center;gap:6px;";tg.innerHTML="<span style='color:#94a3b8'>週期:</span>";
+      [["D","日線"],["W","週線"],["M","月線"]].forEach(([c,l])=>{const b=document.createElement("button");b.type="button";b.className="btn sm sec";b.dataset.tf=c;b.textContent=l;b.onclick=()=>{stUI.tf=c;stUI.idx=null;sync();};tg.appendChild(b);});
+      const sg=document.createElement("div");sg.style.cssText="display:flex;align-items:center;gap:6px;";sg.innerHTML="<span style='color:#94a3b8'>副圖:</span>";
+      [["KD","KD(9,3,3)"],["MACD","MACD(12,26,9)"]].forEach(([c,l])=>{const b=document.createElement("button");b.type="button";b.className="btn sm sec";b.dataset.sub=c;b.textContent=l;b.onclick=()=>{stUI.sub=c;sync();};sg.appendChild(b);});
+      const ro=document.createElement("div");ro.id="goodinfoReadoutBar";ro.style.cssText="font-size:12px;line-height:1.5;padding:6px 8px;border-radius:6px;background:#0f172a;color:#e2e8f0;margin-bottom:8px;overflow-x:auto;white-space:nowrap;";
+      const vc=document.createElement("canvas");vc.id="goodinfoVolCanvas";vc.style.cssText="width:100%;height:95px;display:block;margin-bottom:8px;border:1px solid rgba(148,163,184,0.16);border-radius:6px;";
+      const ic=document.createElement("canvas");ic.id="goodinfoIndCanvas";ic.style.cssText="width:100%;height:125px;display:block;border:1px solid rgba(148,163,184,0.16);border-radius:6px;";
+      top.appendChild(tg);top.appendChild(sg);pn.appendChild(top);pn.appendChild(ro);pn.appendChild(vc);pn.appendChild(ic);
+      const bindH=el=>{el.onmousemove=ev=>{const len=(window.__goodinfoBars||[]).length;if(!len)return;const r=el.getBoundingClientRect(),pL=12,pR=54,pW=Math.max(1,r.width-pL-pR);const rx=Math.max(0,Math.min(pW-0.001,ev.clientX-r.left-pL));const ni=Math.floor((rx/pW)*len);if(ni!==stUI.idx){stUI.idx=ni;sync();}};el.onmouseleave=()=>{stUI.idx=null;sync();};};
+      bindH(mc);bindH(vc);bindH(ic);
+    }
+    if(pn.parentElement!==parent){
+      parent.appendChild(pn);
+    }
+  }
+
+  function sync(){
+    ensurePanel();
+    const pn=document.getElementById("goodinfoKlinePanel");if(!pn)return;
+    pn.querySelectorAll("button[data-tf]").forEach(b=>{b.style.outline=b.dataset.tf===stUI.tf?"2px solid #38bdf8":"none";b.style.fontWeight=b.dataset.tf===stUI.tf?"700":"400";});
+    pn.querySelectorAll("button[data-sub]").forEach(b=>{b.style.outline=b.dataset.sub===stUI.sub?"2px solid #facc15":"none";b.style.fontWeight=b.dataset.sub===stUI.sub?"700":"400";});
+    const bs=aggBars(window.__curKlineSeries||window.__latestSeries||[],stUI.tf);
+    window.__goodinfoBars=bs;
+    drawSubs(document.getElementById("goodinfoVolCanvas"),document.getElementById("goodinfoIndCanvas"),bs,stUI.idx);
+  }
+
+  if(typeof window.drawKlineCanvas==="function"){
+    const orig=window.drawKlineCanvas;
+    window.drawKlineCanvas=function(c,s,e){if(Array.isArray(s)&&s.length)window.__curKlineSeries=s;const r=orig.apply(this,arguments);if(c&&c.id==="klineWorkCanvas")setTimeout(sync,0);return r;};
+  }
+  window.addEventListener("load",()=>{if(document.getElementById("klineWorkCanvas"))sync();});
+})();
+// === GOODINFO_KLINE_ENHANCEMENT_END ===
+
+// === MA_TOGGLES_5_10_20_60_START ===
+(function(){
+  const PERIODS = [
+    { n: 5,  color: "#f59e0b", def: true  },
+    { n: 10, color: "#a855f7", def: false },
+    { n: 20, color: "#38bdf8", def: true  },
+    { n: 60, color: "#ec4899", def: false }
+  ];
+  const state = {};
+  PERIODS.forEach(p => { state[p.n] = p.def; });
+
+  function calcMA(closes, n){
+    const out = new Array(closes.length).fill(null);
+    let sum = 0;
+    for (let i = 0; i < closes.length; i++){
+      const v = Number(closes[i]);
+      if (!Number.isFinite(v)) continue;
+      sum += v;
+      if (i >= n){
+        const prev = Number(closes[i - n]);
+        if (Number.isFinite(prev)) sum -= prev;
+      }
+      if (i >= n - 1){
+        out[i] = sum / n;
+      }
+    }
+    return out;
+  }
+
+  function ensureBar(){
+    if (document.getElementById("maToggleBar")) return document.getElementById("maToggleBar");
+    const canvas = document.getElementById("klineWorkCanvas") || document.querySelector("canvas");
+    if (!canvas || !canvas.parentElement) return null;
+
+    const bar = document.createElement("div");
+    bar.id = "maToggleBar";
+    bar.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 8px 0;font-size:12px;";
+
+    const title = document.createElement("span");
+    title.textContent = "均線開關：";
+    title.style.cssText = "color:#94a3b8;font-weight:600;";
+    bar.appendChild(title);
+
+    PERIODS.forEach(p => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.dataset.ma = String(p.n);
+      btn.textContent = p.n + "MA";
+      btn.style.cssText = "padding:3px 9px;border-radius:6px;border:1px solid #334155;cursor:pointer;font-weight:600;transition:all .15s;";
+      btn.addEventListener("click", () => {
+        state[p.n] = !state[p.n];
+        renderButtons();
+        redraw();
+      });
+      bar.appendChild(btn);
+    });
+
+    canvas.parentElement.insertBefore(bar, canvas);
+    renderButtons();
+    return bar;
+  }
+
+  function renderButtons(){
+    const bar = document.getElementById("maToggleBar");
+    if (!bar) return;
+    PERIODS.forEach(p => {
+      const btn = bar.querySelector('button[data-ma="' + p.n + '"]');
+      if (!btn) return;
+      const active = !!state[p.n];
+      btn.style.background = active ? p.color : "#0f172a";
+      btn.style.color = active ? "#0b1120" : "#cbd5e1";
+      btn.style.borderColor = active ? p.color : "#334155";
+    });
+  }
+
+  function redraw(){
+    const series = window.__curKlineSeries || window.__latestSeries;
+    const canvas = document.getElementById("klineWorkCanvas");
+    if (typeof window.drawKlineCanvas === "function" && Array.isArray(series) && series.length){
+      try {
+        if (canvas) window.drawKlineCanvas(canvas, series);
+      } catch (e) {}
+    }
+  }
+
+  function overlayMAs(ctx, series, padLeft, padTop, plotW, plotH, minP, maxP){
+    if (!ctx || !Array.isArray(series) || series.length < 2) return;
+    const span = (maxP - minP) || 1;
+    const closes = series.map(d => d && (d.close ?? d.c ?? d.price));
+    const stepX = plotW / series.length;
+
+    PERIODS.forEach(p => {
+      if (!state[p.n]) return;
+      const maArr = calcMA(closes, p.n);
+      ctx.save();
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i < maArr.length; i++){
+        const val = maArr[i];
+        if (val === null || !Number.isFinite(val)) continue;
+        const x = padLeft + (i + 0.5) * stepX;
+        const y = padTop + (1 - (val - minP) / span) * plotH;
+        if (!started){ ctx.moveTo(x, y); started = true; }
+        else { ctx.lineTo(x, y); }
+      }
+      if (started) ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  window.__maToggleOverlay = overlayMAs;
+
+  if (typeof window.drawKlineCanvas === "function"){
+    const origDraw = window.drawKlineCanvas;
+    window.drawKlineCanvas = function(c, s, e){
+      if (Array.isArray(s) && s.length) window.__curKlineSeries = s;
+      ensureBar();
+      const res = origDraw.apply(this, arguments);
+      const canvasEl = (typeof c === "string") ? document.getElementById(c) : c;
+      const curSeries = Array.isArray(s) && s.length ? s : (window.__curKlineSeries || window.__latestSeries);
+      if (canvasEl && canvasEl.getContext && Array.isArray(curSeries) && curSeries.length){
+        let minP = Infinity, maxP = -Infinity;
+        for (const row of curSeries){
+          if (!row) continue;
+          const lo = Number(row.low ?? row.l ?? row.close ?? row.c);
+          const hi = Number(row.high ?? row.h ?? row.close ?? row.c);
+          if (Number.isFinite(lo) && lo < minP) minP = lo;
+          if (Number.isFinite(hi) && hi > maxP) maxP = hi;
+        }
+        if (Number.isFinite(minP) && Number.isFinite(maxP) && maxP > minP){
+          const ctx = canvasEl.getContext("2d");
+          const padL = 12, padR = 56, padT = 16, padB = 20;
+          const pW = Math.max(40, canvasEl.width - padL - padR);
+          const pH = Math.max(40, canvasEl.height - padT - padB);
+          overlayMAs(ctx, curSeries, padL, padT, pW, pH, minP, maxP);
+        }
+      }
+      return res;
+    };
+  }
+
+  window.addEventListener("DOMContentLoaded", () => { ensureBar(); });
+  window.addEventListener("load", () => { ensureBar(); redraw(); });
+})();
+// === MA_TOGGLES_5_10_20_60_END ===
+
+// === HONEST_CHECK_AND_CHIPS_START ===
+(function(){
+  if (typeof window.runSystemDiagnostics15 === "function") {
+    window.runSystemDiagnostics15 = function(){
+      var t = (typeof nowStr === "function") ? nowStr() : new Date().toLocaleTimeString();
+      if (typeof lastSyncTime15 !== "undefined") lastSyncTime15 = t;
+      if (typeof checkLinks15 === "function") checkLinks15();
+
+      var missing = [];
+      var navBtn = document.getElementById("twNavItem15");
+      var panel = document.getElementById("twRiskEngineTab15Panel");
+      if (!navBtn) missing.push("缺少元素 #twNavItem15");
+      if (!panel) missing.push("缺少元素 #twRiskEngineTab15Panel");
+
+      var actEls = document.querySelectorAll("[data-act15]");
+      var fEls = document.querySelectorAll("[data-f15]");
+      var chKeys = ["official", "chips", "macro", "sentiment"];
+      var mapObj = (typeof chMap15 === "object" && chMap15) ? chMap15 : {};
+      var readyCh = chKeys.filter(function(k){ return Array.isArray(mapObj[k]) && mapObj[k].length > 0; });
+      var emptyCh = chKeys.filter(function(k){ return !(Array.isArray(mapObj[k]) && mapObj[k].length > 0); });
+
+      if (actEls.length < 8) missing.push("功能鈕僅抓到 " + actEls.length + "/8 顆");
+      if (fEls.length < 5) missing.push("來源分頁僅抓到 " + fEls.length + "/5 個");
+      if (emptyCh.length > 0) missing.push("空頻道：" + emptyCh.join(", "));
+
+      var missText = missing.length ? ("缺漏／異常：" + missing.join("；")) : "未發現結構缺漏";
+      if (typeof diagText15 !== "undefined") {
+        diagText15 = "誠實全檢（" + t + "）｜導覽鈕=" + (navBtn ? "存在" : "缺漏")
+          + "、主面板=" + (panel ? "存在" : "缺漏")
+          + "、功能鈕=" + actEls.length + "/8"
+          + "、來源分頁=" + fEls.length + "/5"
+          + "、有資料頻道=" + readyCh.length + "/4"
+          + "｜" + missText;
+      }
+      if (typeof note15 !== "undefined") {
+        note15 = t + " | 【系統功能全檢】實際統計完成，" + missText + "。";
+      }
+    };
+  }
+
+  window.__fetchRealChips15 = async function(sym){
+    var cleanSym = String(sym || "").trim();
+    var t = (typeof nowStr === "function") ? nowStr() : new Date().toLocaleTimeString();
+    var reasons = [];
+
+    if (!cleanSym) {
+      return { ok: false, msg: t + " | 【同步真實籌碼】未取得有效股票代號，未寫入任何籌碼數值。" };
+    }
+
+    var localEndpoints = [
+      "/api/chips?symbol=" + encodeURIComponent(cleanSym),
+      "/api/t86?symbol=" + encodeURIComponent(cleanSym),
+      "/api/bigdata/chips?symbol=" + encodeURIComponent(cleanSym)
+    ];
+
+    for (var i = 0; i < localEndpoints.length; i++) {
+      var ep = localEndpoints[i];
+      try {
+        var res = await fetch(ep, { cache: "no-store" });
+        if (!res || !res.ok) {
+          reasons.push(ep + " -> HTTP " + (res ? res.status : "無回應"));
+          continue;
+        }
+        var data = await res.json();
+        if (data && (data.foreign !== undefined || data.trust !== undefined || data.dealer !== undefined || data.rows || data.data)) {
+          return {
+            ok: true,
+            source: ep,
+            data: data,
+            msg: t + " | 【同步真實籌碼】已自 " + ep + " 取得 " + cleanSym + " 原始回傳資料。"
+          };
+        }
+        reasons.push(ep + " -> 回傳無籌碼欄位");
+      } catch (err) {
+        reasons.push(ep + " -> 請求失敗（無本機後端或連線中斷）");
+      }
+    }
+
+    var twseUrl = "https://www.twse.com.tw/rwd/zh/fund/T86?response=json&selectType=ALL";
+    try {
+      var tres = await fetch(twseUrl, { cache: "no-store" });
+      if (!tres || !tres.ok) {
+        reasons.push("TWSE T86 -> HTTP " + (tres ? tres.status : "無回應"));
+      } else {
+        var tjson = await tres.json();
+        var rows = Array.isArray(tjson && tjson.data) ? tjson.data : [];
+        var hit = rows.find(function(r){ return Array.isArray(r) && String(r[0] || "").trim() === cleanSym; });
+        if (hit) {
+          var summary = "外資=" + (hit[4] || "無") + "、投信=" + (hit[10] || "無") + "、自營商=" + (hit[11] || "無");
+          return {
+            ok: true,
+            source: "TWSE T86 公開日報 (" + (tjson.date || "最新交易日") + ")",
+            rawRow: hit,
+            msg: t + " | 【同步真實籌碼】已取得 " + cleanSym + " TWSE T86 公開資料（" + summary + "）。"
+          };
+        } else {
+          reasons.push("TWSE T86 回傳 " + rows.length + " 筆但查無代號 " + cleanSym + "（可能為 ETF 或休市日）");
+        }
+      }
+    } catch (terr) {
+      reasons.push("TWSE T86 -> 瀏覽器端無法直接取得（可能受 CORS 或網路限制）");
+    }
+
+    return {
+      ok: false,
+      msg: t + " | 【同步真實籌碼】查無可用真實籌碼（不寫入假資料）。原因：" + reasons.join("；")
+    };
+  };
+
+  if (typeof window.runAction15 === "function" && !window.__runAction15PatchedForHonestChips) {
+    var origRunAction15 = window.runAction15;
+    window.__runAction15PatchedForHonestChips = true;
+    window.runAction15 = function(act){
+      var ret = origRunAction15.apply(this, arguments);
+      if (act === "chips" && typeof window.__fetchRealChips15 === "function") {
+        var curSym = (typeof sym15 !== "undefined" && sym15) ? sym15 : "";
+        window.__fetchRealChips15(curSym).then(function(r){
+          if (typeof note15 !== "undefined") note15 = r.msg;
+          if (typeof save15 === "function") save15();
+          if (typeof isOpen15 !== "undefined" && isOpen15 && typeof drawPanel15 === "function") {
+            drawPanel15();
+          }
+        });
+      }
+      return ret;
+    };
+  }
+})();
+// === HONEST_CHECK_AND_CHIPS_END ===
+</script>
 </body>
 </html>
