@@ -1,4 +1,4 @@
-import json
+﻿import json
 import os
 import re
 import socket
@@ -721,6 +721,72 @@ def background_collector_loop():
             pass
 
 
+
+import datetime as _dt
+import json as _json
+import re as _re
+import urllib.parse as _parse
+import urllib.request as _request
+
+def _parse_twse_int(val):
+    s = _re.sub(r"[^\d\-]", "", str(val or ""))
+    if not s or s == "-":
+        return 0
+    try:
+        return int(s)
+    except Exception:
+        return 0
+
+def fetch_twse_t86_real(code: str):
+    target = _re.sub(r"[^0-9A-Za-z]", "", str(code or "")).upper()
+    if not target:
+        return {"ok": False, "error": "缺少股票代號"}
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Referer": "https://www.twse.com.tw/",
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+    }
+    today = _dt.date.today()
+    for offset in range(0, 10):
+        d = today - _dt.timedelta(days=offset)
+        if d.weekday() >= 5:
+            continue
+        ymd = d.strftime("%Y%m%d")
+        url = f"https://www.twse.com.tw/rwd/zh/fund/T86?response=json&date={ymd}&selectType=ALLBUT0999"
+        try:
+            req = _request.Request(url, headers=headers)
+            with _request.urlopen(req, timeout=8) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+            data = _json.loads(raw)
+            if str(data.get("stat", "")).upper() != "OK":
+                continue
+            for row in (data.get("data") or []):
+                if len(row) >= 2 and str(row[0]).strip() == target:
+                    f_sh = _parse_twse_int(row[4]) if len(row) > 4 else 0
+                    t_sh = _parse_twse_int(row[7]) if len(row) > 7 else 0
+                    d_sh = _parse_twse_int(row[11]) if len(row) > 11 else 0
+                    tot_sh = _parse_twse_int(row[-1]) if len(row) > 0 else 0
+                    return {
+                        "ok": True,
+                        "code": target,
+                        "name": str(row[1]).strip(),
+                        "trade_date": f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:8]}",
+                        "source_url": "https://www.twse.com.tw/",
+                        "foreign_net_lots": round(f_sh / 1000, 2),
+                        "trust_net_lots": round(t_sh / 1000, 2),
+                        "dealer_net_lots": round(d_sh / 1000, 2),
+                        "total_net_lots": round(tot_sh / 1000, 2),
+                    }
+        except Exception:
+            continue
+    return {
+        "ok": False,
+        "code": target,
+        "source_url": "https://www.twse.com.tw/",
+        "error": "近 10 日內查無證交所 T86 公開資料或連線逾時（不寫入虛構數字）",
+    }
+
+
 class RadarHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=".", **kwargs)
@@ -735,6 +801,17 @@ class RadarHandler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path.startswith('/api/twse-t86'):
+            _qs = _parse.parse_qs(_parse.urlparse(self.path).query)
+            _code = (_qs.get('code') or [''])[0]
+            _payload = fetch_twse_t86_real(_code)
+            _body = _json.dumps(_payload, ensure_ascii=False).encode('utf-8')
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json; charset=utf-8')
+            self.send_header('Content-Length', str(len(_body)))
+            self.end_headers()
+            self.wfile.write(_body)
+            return
         parsed = urlparse(self.path)
         qs = parse_qs(parsed.query)
         force = (qs.get("force") or ["0"])[0] in ("1", "true", "yes")
